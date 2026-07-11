@@ -1,4 +1,4 @@
-const submitAction = process.env.NEXT_PUBLIC_SUBMIT_FORM_ENDPOINT || "https://formsubmit.co/your-email@example.com";
+const submitAction = process.env.NEXT_PUBLIC_SUBMIT_FORM_ENDPOINT || "https://formsubmit.co/macedonia.gpx@gmail.com";
 const submitSubject = process.env.NEXT_PUBLIC_SUBMIT_FORM_SUBJECT || "New Macedonia Trails submission";
 
 export default function SubmitPage() {
