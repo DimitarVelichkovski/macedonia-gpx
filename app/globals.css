@@ -52,11 +52,31 @@ select { display:block; width:170px; margin-top:8px; padding:12px; border:1px so
 .trail-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
 .trail-card { background:var(--panel); border:1px solid #1c2922; transition:.2s ease; }.trail-card:hover { transform:translateY(-4px); border-color:#4c5d53; }
 .mini-map { position:relative; height:150px; overflow:hidden; background:repeating-radial-gradient(ellipse at 25% 120%,#17241d 0 17px,#28362e 18px 19px); }
+.mini-map svg { position:absolute; inset:0; width:100%; height:100%; }
+.mini-map path { fill:none; stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 6px currentColor); }
 .mini-map span { position:absolute; width:72%; height:3px; left:14%; top:52%; transform:rotate(-13deg); box-shadow:0 0 10px currentColor; }.mini-map i { position:absolute; right:12px; top:12px; color:#89958d; font:10px monospace; }
 .card-region { margin:20px 20px 7px; color:#7f8c83; font-size:9px; letter-spacing:.15em; text-transform:uppercase; }.trail-card h3 { margin:0 20px 20px; font:24px Georgia; }
 .trail-facts { display:flex; margin:0 20px 20px; gap:12px; color:#a9b4ac; font-size:10px; }.trail-card footer { display:flex; justify-content:space-between; padding:14px 20px; border-top:1px solid var(--line); color:#87938b; font-size:9px; letter-spacing:.09em; text-transform:uppercase; }
 .level { color:#09110d; padding:4px 7px; }.level.hard{background:#ff9b73}.level.moderate{background:#72d69e}
-.analyze { display:grid; grid-template-columns:1.2fr 1fr; gap:90px; position:relative; padding:90px 0; border-top:1px solid var(--line); }.analyze p { max-width:510px; color:var(--muted); line-height:1.6; }.drop-zone { min-height:190px; display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px dashed #54645a; background:#0d1712; color:var(--acid); cursor:not-allowed; }.drop-zone span { margin-top:8px; color:#849087; font-size:12px; }.drop-zone input { display:none; }.coming-soon { position:absolute; right:0; bottom:57px; font-size:9px!important; }
+.analyze { display:grid; grid-template-columns:1.2fr 1fr; gap:90px; position:relative; padding:90px 0; border-top:1px solid var(--line); }.analyze p { max-width:510px; color:var(--muted); line-height:1.6; }.analyze-actions { display:flex; flex-wrap:wrap; align-items:center; gap:20px; margin-top:28px; }.drop-zone { min-height:190px; display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px dashed #54645a; background:#0d1712; color:var(--acid); cursor:not-allowed; }.drop-zone span { margin-top:8px; color:#849087; font-size:12px; }.drop-zone input { display:none; }.coming-soon { position:absolute; right:0; bottom:57px; font-size:9px!important; }
+.submit-page { min-height:100vh; }
+.submit-shell { display:grid; grid-template-columns:1fr 1fr; gap:54px; padding:72px 0 96px; align-items:start; }
+.submit-copy { padding-right:24px; }
+.submit-copy h1 { margin-top:0; margin-bottom:18px; font-size:clamp(56px, 6vw, 86px); }
+.submit-copy p { color:var(--muted); line-height:1.7; }
+.submit-copy ul { margin:24px 0 0; padding-left:18px; color:#aeb8b0; }
+.submit-copy li + li { margin-top:10px; }
+.submit-card { padding:28px; background:var(--panel); border:1px solid var(--line); }
+.submit-form { display:flex; flex-direction:column; gap:22px; }
+.field-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; }
+.field-grid label { display:flex; flex-direction:column; gap:8px; color:#aab3ac; font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
+.field-grid .full-width { grid-column:1 / -1; }
+.field-grid input,
+.field-grid textarea { width:100%; padding:12px 13px; border:1px solid #334139; background:#0b130f; color:var(--ink); font:inherit; }
+.field-grid input:focus,
+.field-grid textarea:focus { outline:1px solid var(--acid); border-color:var(--acid); }
+.field-grid textarea { min-height:120px; resize:vertical; }
+.submit-form .button { width:100%; justify-content:center; }
 .footer { display:flex; justify-content:space-between; padding:32px 0; border-top:1px solid var(--line); color:#68746c; font-size:10px; letter-spacing:.08em; }
 .route-map { min-height:420px; width:100%; background:#101a15; z-index:0; }
 .hero-map { height:590px; min-height:590px; border-left:1px solid var(--line); }

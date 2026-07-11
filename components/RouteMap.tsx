@@ -14,7 +14,7 @@ export default function RouteMap({ slugs, className = "" }: { slugs: string[]; c
     import("leaflet").then(async (L) => {
       if (!alive || !element.current) return;
       map = L.map(element.current, { zoomControl: true, scrollWheelZoom: false, attributionControl: true }).setView([41.65, 21.7], 8);
-      L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "Map data © OpenStreetMap, SRTM | Map style © OpenTopoMap" }).addTo(map);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "Map data © OpenStreetMap, SRTM | Map style © OpenTopoMap" }).addTo(map);
       const group = L.featureGroup().addTo(map);
       const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
       await Promise.all(slugs.map(async (slug, index) => {
