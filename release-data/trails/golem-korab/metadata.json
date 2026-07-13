@@ -1,0 +1,33 @@
+{
+  "slug": "golem-korab",
+  "name": "Golem Korab",
+  "status": "published",
+  "region": "Mavrovo and Rostuše",
+  "mountain": "Korab",
+  "description": "The standard Strezimir–Golem Korab route is a demanding full-day mountain hike across forest, alpine meadows and exposed high-mountain slopes. Typical tracks are around 17–19 km with approximately 1,300–1,500 m of elevation gain.",
+  "physical_difficulty": "very_hard",
+  "technical_difficulty": "T3",
+  "water": "A water source may be available near the beginning of the hike, but water should not be expected higher on the mountain. Carry enough for the complete route unless current conditions have been locally confirmed.",
+  "access": "The route begins near the former Strezimir border watchtower. The final approach is along a long and rough mountain road, so check road conditions and whether your vehicle is suitable before travelling.",
+  "parking": "Informal parking is available near the Strezimir starting point. Space and road accessibility may vary depending on weather and seasonal conditions.",
+  "markings": "The standard summer route is marked in sections, but markings should not be your only navigation method. Carry the GPX track and use an offline map, particularly in fog or poor weather.",
+  "hazards": [
+    "This route is suitable for experienced hikers, endurance training and reaching the country’s highest summit. Expect exposed terrain, strong wind, rapidly changing weather, limited shade, livestock and protective shepherd dogs; snow and ice can remain outside the main summer season. Because the summit lies on the Albania–North Macedonia border, verify any current border-zone or access requirements before setting out."
+  ],
+  "recommended_seasons": [
+    "summer",
+    "autumn"
+  ],
+  "verified_on": "2026-07-13",
+  "review_notes": "",
+  "sources": [
+    {
+      "label": "turnimedakinisam.mk",
+      "url": "https://turnimedakinisam.mk/?p=4400&lang=en"
+    },
+    {
+      "label": "GetYourGuide",
+      "url": "https://www.getyourguide.com/mount-korab-l195137/?locale_autoredirect_optout=true"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "point_count": 529,
+  "track_count": 1,
+  "segment_count": 1,
+  "distance_km": 5.3,
+  "ascent_m": 784,
+  "descent_m": 10,
+  "elevation_min_m": 711,
+  "elevation_max_m": 1715,
+  "average_ascent_grade_percent": 14.8,
+  "estimated_duration_hours": 2.4,
+  "estimated_duration_range_hours": {
+    "min": 2.1,
+    "max": 3.1
+  },
+  "physical_difficulty_suggestion": "moderate",
+  "start": {
+    "lat": 41.836775057,
+    "lon": 22.578231417
+  },
+  "midpoint": {
+    "lat": 41.823645849,
+    "lon": 22.568885008
+  },
+  "finish": {
+    "lat": 41.807534958,
+    "lon": 22.560623372
+  },
+  "finish_gap_m": 3564,
+  "route_type_suggestion": "point_to_point",
+  "warnings": []
+}

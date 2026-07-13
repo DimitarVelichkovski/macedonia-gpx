@@ -1,0 +1,35 @@
+{
+  "point_count": 1999,
+  "track_count": 2,
+  "segment_count": 2,
+  "distance_km": 18.07,
+  "ascent_m": 1605,
+  "descent_m": 343,
+  "elevation_min_m": 924,
+  "elevation_max_m": 2060,
+  "average_ascent_grade_percent": 8.9,
+  "estimated_duration_hours": 6.3,
+  "estimated_duration_range_hours": {
+    "min": 5.7,
+    "max": 8.2
+  },
+  "physical_difficulty_suggestion": "very_hard",
+  "start": {
+    "lat": 41.697781858965755,
+    "lon": 21.010818360373378
+  },
+  "midpoint": {
+    "lat": 41.697718827053905,
+    "lon": 21.01084434427321
+  },
+  "finish": {
+    "lat": 41.66052798740566,
+    "lon": 21.052073081955314
+  },
+  "finish_gap_m": 5376,
+  "route_type_suggestion": "point_to_point",
+  "warnings": [
+    "Expected one track; found 2",
+    "Found 2 segments; GeoJSON preserves them separately"
+  ]
+}

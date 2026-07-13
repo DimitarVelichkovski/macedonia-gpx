@@ -1,0 +1,31 @@
+{
+  "slug": "28k-v3-003",
+  "name": "Vodno - Matka 28K Trail Race",
+  "status": "published",
+  "region": "Skopje",
+  "mountain": "Vodno",
+  "description": "The Vodno–Matka 28K Trail Race GPX follows a challenging route across Mount Vodno toward Matka Canyon. It combines forest trails, steep climbs, rocky descents and scenic views over Skopje and the surrounding mountains.",
+  "physical_difficulty": "hard",
+  "technical_difficulty": "T1",
+  "water": "There are no reliable water springs along the route. Carry enough water for the entire trail.",
+  "access": "The route starts at the Millennium Cross Cable Car parking area, which is accessible by car or public transport.",
+  "parking": "Parking is available at the starting point. A parking fee applies on weekends.",
+  "markings": "Trail markings are present, but only along certain sections of the route. GPX navigation is recommended.",
+  "hazards": [
+    "This route can be used for trail-running training or as a loop tour for exploring Vodno and Matka. Be cautious of vipers, livestock and protective cow or sheep dogs, particularly in the Matka region."
+  ],
+  "recommended_seasons": [
+    "spring",
+    "summer",
+    "autumn",
+    "winter"
+  ],
+  "verified_on": "2026-07-13",
+  "review_notes": "",
+  "sources": [
+    {
+      "label": "Discover the adventure  Vodno-Matka Trails 2026",
+      "url": "https://vodnomatka.mk/en/vmt26-home-en/"
+    }
+  ]
+}

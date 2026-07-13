@@ -1,0 +1,33 @@
+{
+  "slug": "gari-babin-srt-gari",
+  "name": "Babin Srt",
+  "status": "published",
+  "region": "Debar",
+  "mountain": "Stogovo",
+  "description": "Gari–Babin Srt–Gari is a long and demanding loop route from the mountain village of Gari to Babin Srt Peak. The trail crosses forests, high pastures and exposed mountain ridges, offering wide views across Stogovo and the surrounding western Macedonian mountains. Similar recorded loops are approximately 24–27 km long, with around 1,180–1,550 m of elevation gain.",
+  "physical_difficulty": "moderate",
+  "technical_difficulty": "T2",
+  "water": "Water sources may be present along the route, but their availability and safety are not guaranteed. Carry enough water for the entire hike unless a source has been locally confirmed.",
+  "access": "The route begins in Gari village, reached by a mountain road from the Debar and Mala Reka area. Check road and weather conditions before travelling.",
+  "parking": "Limited parking is available within or near Gari village. Park responsibly without blocking local roads, homes or access for residents.OpenStreetMap contains nearby parking candidates, but suitability, access and capacity are not verified.",
+  "markings": "Only a few trail markings are present, and they are not sufficient for navigating the full route. Carry the GPX track and use reliable offline navigation.",
+  "hazards": [
+    "This route is suitable for full-day hiking, endurance training and exploring Stogovo Mountain. Expect steep and sometimes pathless terrain, difficult navigation, exposed ridges, rapidly changing weather, livestock and protective shepherd dogs; start early and plan enough time to return before dark."
+  ],
+  "recommended_seasons": [
+    "summer",
+    "autumn"
+  ],
+  "verified_on": "2026-07-13",
+  "review_notes": "",
+  "sources": [
+    {
+      "label": "Macedonia blog",
+      "url": "https://mymacedoniablog.com/hiking/gari-to-golem-rid-bik-doruk-and-babin-srt-peaks/"
+    },
+    {
+      "label": "turnimedakinisam.mk",
+      "url": "https://turnimedakinisam.mk/?p=10929&lang=en"
+    }
+  ]
+}

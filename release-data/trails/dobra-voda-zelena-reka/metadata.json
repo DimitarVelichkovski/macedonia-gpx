@@ -1,0 +1,29 @@
+{
+  "slug": "dobra-voda-zelena-reka",
+  "name": "Dobra Voda",
+  "status": "published",
+  "region": "Kicevo",
+  "mountain": "Dobra Voda",
+  "description": "The Dobra Voda–Zhelezna Reka route is a demanding mountain hike that leads from the village of Zhelezna Reka through forested slopes and open pastures toward Dobra Voda Peak on Celoica Mountain. It features a long, sustained ascent, significant elevation gain and panoramic views from the higher sections. Similar recorded routes are approximately 18–20 km long, with around 1,170–1,220 m of elevation gain.",
+  "physical_difficulty": "hard",
+  "technical_difficulty": "T2",
+  "water": "Do not rely on finding safe drinking water along the route. Carry enough water for the entire hike unless a local source has been recently confirmed.",
+  "access": "The route begins near Zhelezna Reka village in the Gostivar region. Check local road conditions and access before travelling.",
+  "parking": "Limited roadside or village parking may be available near the starting point. Park responsibly without blocking local roads, homes or agricultural access.",
+  "markings": "Trail markings may be incomplete or difficult to follow in some sections. Carry the GPX track and use reliable offline navigation.",
+  "hazards": [
+    "This route is suitable for a full-day mountain hike or endurance training and requires good fitness. Expect steep slopes, dense forest, exposed pasture sections, changing weather, livestock and protective shepherd dogs; fog can make navigation difficult near the ridge."
+  ],
+  "recommended_seasons": [
+    "summer",
+    "autumn"
+  ],
+  "verified_on": "2026-07-13",
+  "review_notes": "",
+  "sources": [
+    {
+      "label": "Wikiloc",
+      "url": "https://www.wikiloc.com/hiking-trails/dobra-voda-pl-celoica-od-s-zelezna-reka-53418522"
+    }
+  ]
+}

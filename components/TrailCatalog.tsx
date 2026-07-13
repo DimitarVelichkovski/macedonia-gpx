@@ -1,77 +1,79 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Trail } from "../lib/trails";
-
-function buildRoutePath(coordinates: number[][]) {
-  if (!coordinates.length) return "";
-
-  const lons = coordinates.map(([lon]) => lon);
-  const lats = coordinates.map(([, lat]) => lat);
-  const minLon = Math.min(...lons);
-  const maxLon = Math.max(...lons);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const width = maxLon - minLon || 1;
-  const height = maxLat - minLat || 1;
-  const margin = 6;
-
-  const points = coordinates.map(([lon, lat], index) => {
-    const x = margin + ((lon - minLon) / width) * (100 - margin * 2);
-    const y = margin + ((maxLat - lat) / height) * (100 - margin * 2);
-    const marker = index === 0 ? "M" : "L";
-    return `${marker} ${x.toFixed(2)} ${y.toFixed(2)}`;
-  });
-
-  return points.join(" ");
-}
+import MiniRouteMap from "./MiniRouteMap";
 
 export default function TrailCatalog({ trails }: { trails: Trail[] }) {
-  const [level, setLevel] = useState("All levels");
-  const [paths, setPaths] = useState<Record<string, string>>({});
-  const visible = useMemo(() => trails.filter((trail) => level === "All levels" || trail.physical_difficulty === level.toLowerCase()), [level, trails]);
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState("all");
+  const [region, setRegion] = useState("all");
+  const [type, setType] = useState("all");
+  const [distance, setDistance] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState("review");
+  const regions = useMemo(
+    () => Array.from(new Set(trails.map((trail) => trail.region).filter(Boolean))).sort(),
+    [trails],
+  );
+  const visible = useMemo(() => {
+    const filtered = trails.filter((trail) => {
+      const haystack = `${trail.name} ${trail.region} ${trail.mountain}`.toLowerCase();
+      return (
+        (!query || haystack.includes(query.toLowerCase())) &&
+        (level === "all" || trail.physical_difficulty === level) &&
+        (region === "all" || trail.region === region) &&
+        (type === "all" || trail.route_type_suggestion === type) &&
+        (status === "all" || trail.status === status) &&
+        (distance === "all" ||
+          (distance === "short" && trail.distance_km < 10) ||
+          (distance === "medium" && trail.distance_km >= 10 && trail.distance_km <= 20) ||
+          (distance === "long" && trail.distance_km > 20))
+      );
+    });
+    return filtered.sort((a, b) => {
+      if (sort === "name") return a.name.localeCompare(b.name);
+      if (sort === "distance") return a.distance_km - b.distance_km;
+      if (sort === "ascent") return b.ascent_m - a.ascent_m;
+      return Number(a.status !== "published") - Number(b.status !== "published");
+    });
+  }, [trails, query, level, region, type, distance, status, sort]);
   const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-
-  useEffect(() => {
-    let alive = true;
-
-    async function loadPreviewPaths() {
-      const nextPaths = await Promise.all(visible.map(async (trail) => {
-        const response = await fetch(`${base}/trails/${trail.slug}.geojson`);
-        if (!response.ok) return null;
-        const data = await response.json();
-        const geometry = data?.geometry;
-
-        if (!geometry || geometry.type !== "LineString") return null;
-        return { slug: trail.slug, path: buildRoutePath(geometry.coordinates) };
-      }));
-
-      if (!alive) return;
-      setPaths(Object.fromEntries(nextPaths.flatMap((entry) => entry ? [[entry.slug, entry.path]] : [])));
-    }
-
-    loadPreviewPaths();
-    return () => { alive = false; };
-  }, [base, visible]);
 
   return <>
     <div className="section-heading">
-      <div><p className="eyebrow"><span /> Start exploring</p><h2>Trails worth the climb.</h2></div>
-      <label>Difficulty<select value={level} onChange={(event) => setLevel(event.target.value)}><option>All levels</option><option>Moderate</option><option>Hard</option></select></label>
+      <div><p className="eyebrow"><span /> Explore {trails.length} routes</p><h2>Trails worth the climb.</h2></div>
+      <p className="result-count">{visible.length} results</p>
     </div>
-    <div className="trail-grid real-grid">{visible.map((trail, index) => {
-      const color = colors[index % colors.length];
-      return <a className="trail-card" href={`${base}/trails/${trail.slug}/`} key={trail.slug}>
+    <div className="filter-bar">
+      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search trail, mountain or region…" aria-label="Search trails" />
+      <Filter value={status} set={setStatus} label="Review status" options={[["all", "All routes"], ["published", "Reviewed"], ["needs_review", "Needs review"]]} />
+      <Filter value={level} set={setLevel} label="Difficulty" options={[["all", "All levels"], ["easy", "Easy"], ["moderate", "Moderate"], ["hard", "Hard"], ["very_hard", "Very hard"]]} />
+      <Filter value={distance} set={setDistance} label="Distance" options={[["all", "Any distance"], ["short", "Under 10 km"], ["medium", "10–20 km"], ["long", "Over 20 km"]]} />
+      <Filter value={type} set={setType} label="Route type" options={[["all", "Any type"], ["loop", "Loop"], ["point_to_point", "Point to point"]]} />
+      <Filter value={region} set={setRegion} label="Region" options={[["all", "All regions"], ...regions.map((value) => [value, value])]} />
+      <Filter value={sort} set={setSort} label="Sort by" options={[["review", "Review status"], ["name", "Name"], ["distance", "Shortest"], ["ascent", "Most ascent"]]} />
+    </div>
+    <div className="trail-grid real-grid">
+      {visible.map((trail, index) => <a className="trail-card" href={`${base}/trails/${trail.slug}/`} key={trail.slug}>
         <div className="mini-map">
-          {paths[trail.slug] ? <svg viewBox="0 0 100 100" aria-hidden="true"><path d={paths[trail.slug]} stroke={color} /></svg> : <span style={{ background: color }} />}
-          <i>{String(index + 1).padStart(2, "0")}</i>{trail.elevationPending && <b>Elevation pending</b>}
+          <MiniRouteMap slug={trail.slug} name={trail.name} />
+          <i>{String(index + 1).padStart(2, "0")}</i>
+          <b className={trail.status === "published" ? "reviewed" : ""}>{trail.status === "published" ? "Reviewed" : "Needs review"}</b>
         </div>
-        <p className="card-region">{trail.region} · {trail.mountain}</p><h3>{trail.name}</h3>
-        <div className="trail-facts"><span>{trail.distance_km} km</span><span>{trail.elevationPending ? "—" : `${trail.ascent_m} m ↑`}</span><span>{trail.technical_difficulty}</span></div>
-        <footer><span className={`level ${trail.physical_difficulty}`}>{trail.physical_difficulty}</span><span>View trail →</span></footer>
-      </a>;
-    })}</div>
+        <p className="card-region">{trail.region || "Region pending"} · {trail.mountain || "Mountain pending"}</p>
+        <h3>{trail.name}</h3>
+        <div className="trail-facts">
+          <span>{trail.distance_km} km</span>
+          <span>{trail.elevationPending ? "—" : `${trail.ascent_m} m ↑`}</span>
+          <span>{trail.estimated_duration_hours ? `~${trail.estimated_duration_hours} h` : trail.technical_difficulty}</span>
+        </div>
+        <footer><span className="card-levels"><span className={`level ${trail.physical_difficulty}`}>{trail.physical_difficulty.replace("_", " ")}</span><span className={`technical ${trail.technical_difficulty.toLowerCase()}`}>{trail.technical_difficulty}</span></span><span>View trail →</span></footer>
+      </a>)}
+    </div>
   </>;
 }
 
-const colors = ["#dfff51", "#73d99f", "#ff9b73", "#70c9d4", "#dec477"];
+function Filter({ value, set, label, options }: { value: string; set: (value: string) => void; label: string; options: string[][] }) {
+  return <label>{label}<select value={value} onChange={(event) => set(event.target.value)}>{options.map(([optionValue, name]) => <option key={optionValue} value={optionValue}>{name}</option>)}</select></label>;
+}

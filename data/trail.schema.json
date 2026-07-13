@@ -6,11 +6,11 @@
   "properties": {
     "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
     "name": { "type": "string", "minLength": 2 },
-    "status": { "enum": ["incoming", "imported", "needs_review", "verified", "published"] },
+    "status": { "enum": ["incoming", "imported", "needs_review", "verified", "published", "archived"] },
     "region": { "type": "string" },
     "mountain": { "type": "string" },
     "description": { "type": "string" },
-    "physical_difficulty": { "enum": ["easy", "moderate", "hard", "unknown"] },
+    "physical_difficulty": { "enum": ["easy", "moderate", "hard", "very_hard", "unknown"] },
     "technical_difficulty": { "enum": ["T1", "T2", "T3", "T4", "T5", "T6", "unknown"] },
     "difficulty_override_reason": { "type": "string" },
     "water": { "type": "string" },
@@ -22,7 +22,19 @@
     "source": { "type": "string" },
     "rights_confirmed": { "type": "boolean" },
     "verified_on": { "type": ["string", "null"], "format": "date" },
-    "review_notes": { "type": "string" }
-    ,"sources": { "type": "array", "items": { "type": "object", "required": ["label", "url"], "properties": { "label": { "type": "string" }, "url": { "type": "string", "format": "uri" } } }
-  }
+    "review_notes": { "type": "string" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "url"],
+        "properties": {
+          "label": { "type": "string" },
+          "url": { "type": "string", "format": "uri" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": true
 }

@@ -1,0 +1,61 @@
+{
+  "version": "0.1.0",
+  "trail_count": 9,
+  "total_distance_km": 146.44,
+  "trails": [
+    {
+      "slug": "28k-v3-003",
+      "name": "Vodno - Matka 28K Trail Race",
+      "distance_km": 26.95,
+      "verified_on": "2026-07-13"
+    },
+    {
+      "slug": "adzina-reka-gostivar",
+      "name": "Adzina Reka – Gostivar",
+      "distance_km": 25.44,
+      "verified_on": null
+    },
+    {
+      "slug": "belasica-tumba",
+      "name": "Tumba",
+      "distance_km": 13.2,
+      "verified_on": "2026-07-13"
+    },
+    {
+      "slug": "cupinoo-vertikal",
+      "name": "Chupino Vertical",
+      "distance_km": 5.3,
+      "verified_on": "2026-07-13"
+    },
+    {
+      "slug": "dobra-voda-zelena-reka",
+      "name": "Dobra Voda",
+      "distance_km": 18.07,
+      "verified_on": "2026-07-13"
+    },
+    {
+      "slug": "gari-babin-srt-gari",
+      "name": "Babin Srt",
+      "distance_km": 10.29,
+      "verified_on": "2026-07-13"
+    },
+    {
+      "slug": "golem-korab",
+      "name": "Golem Korab",
+      "distance_km": 17.94,
+      "verified_on": "2026-07-13"
+    },
+    {
+      "slug": "krcin",
+      "name": "Golem Krcin",
+      "distance_km": 14.56,
+      "verified_on": null
+    },
+    {
+      "slug": "ponikva-carev-vrv",
+      "name": "Ponikva – Carev Vrv",
+      "distance_km": 14.69,
+      "verified_on": null
+    }
+  ]
+}

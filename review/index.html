@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Macedonia Trails — Review Desk</title>
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/review.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <header class="brand"><span class="brand-mark">M</span><div><strong>MACEDONIA TRAILS</strong><small>LOCAL REVIEW DESK</small></div></header>
+    <section class="progress-panel">
+      <div><span>Review progress</span><strong id="progress-label">—</strong></div>
+      <div class="progress-track"><span id="progress-bar"></span></div>
+      <p id="progress-copy">Loading catalog…</p>
+      <button id="open-add" class="button add-trail">+ Add a new trail</button>
+    </section>
+    <div class="queue-controls">
+      <input id="search" type="search" placeholder="Search trails…" aria-label="Search trails">
+      <select id="status-filter" aria-label="Filter by review status">
+        <option value="needs_review">Needs review</option>
+        <option value="all">All routes</option>
+        <option value="published">Reviewed</option>
+        <option value="archived">Archived</option>
+      </select>
+    </div>
+    <div id="trail-list" class="trail-list" aria-live="polite"></div>
+  </aside>
+
+  <main class="workspace">
+    <header class="workspace-header">
+      <div><p class="eyebrow">TRAIL <span id="position">—</span></p><h1 id="page-title">Select a trail</h1><p id="slug-label">—</p></div>
+      <div class="header-actions"><button id="previous" class="button secondary">← Previous</button><button id="next" class="button secondary">Next →</button></div>
+    </header>
+
+    <section class="overview">
+      <div id="map" class="map"><span>Loading GPX map…</span></div>
+      <div class="route-facts">
+        <div><span>Distance</span><strong id="fact-distance">—</strong></div>
+        <div><span>Ascent</span><strong id="fact-ascent">—</strong></div>
+        <div><span>Duration</span><strong id="fact-duration">—</strong></div>
+        <div><span>Route type</span><strong id="fact-type">—</strong></div>
+        <div class="approval-card"><span>Approval checklist</span><strong id="approval-state">—</strong><ul id="missing-list"></ul></div>
+      </div>
+    </section>
+
+    <form id="review-form" autocomplete="off">
+      <section class="form-section">
+        <div class="section-title"><span>01</span><div><h2>Identity</h2><p>What hikers will see in search and at the top of the trail page.</p></div></div>
+        <div class="field-grid three"><label>Public trail name<input name="name" required></label><label>Region<input name="region" required></label><label>Mountain<input name="mountain" required></label></div>
+        <label>Description<textarea name="description" rows="5" required></textarea></label>
+      </section>
+
+      <section class="form-section">
+        <div class="section-title"><span>02</span><div><h2>Difficulty</h2><p>Physical effort comes from the track; technical level needs human judgment.</p></div></div>
+        <div class="field-grid two">
+          <label>Physical difficulty<select name="physical_difficulty"><option>easy</option><option>moderate</option><option>hard</option><option>very_hard</option><option>unknown</option></select></label>
+          <label>Technical difficulty<select name="technical_difficulty"><option>T1</option><option>T2</option><option>T3</option><option>T4</option><option>T5</option><option>T6</option><option>unknown</option></select></label>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <div class="section-title"><span>03</span><div><h2>Trail conditions</h2><p>Use cautious wording whenever current conditions are not personally confirmed.</p></div></div>
+        <div class="field-grid two"><label>Water<textarea name="water" rows="4"></textarea></label><label>Access<textarea name="access" rows="4"></textarea></label><label>Parking<textarea name="parking" rows="4"></textarea></label><label>Markings<textarea name="markings" rows="4"></textarea></label></div>
+      </section>
+
+      <section class="form-section">
+        <div class="section-title"><span>04</span><div><h2>Planning information</h2><p>Enter one hazard per line and select the recommended seasons.</p></div></div>
+        <label>Hazards<textarea name="hazards" rows="5" placeholder="Long sustained ascent&#10;Exposed ridge&#10;Rapid weather changes"></textarea></label>
+        <fieldset><legend>Recommended seasons</legend><div class="check-row"><label><input type="checkbox" name="season" value="spring"> Spring</label><label><input type="checkbox" name="season" value="summer"> Summer</label><label><input type="checkbox" name="season" value="autumn"> Autumn</label><label><input type="checkbox" name="season" value="winter"> Winter</label></div></fieldset>
+      </section>
+
+      <section class="form-section">
+        <div class="section-title"><span>05</span><div><h2>Trail-specific sources</h2><p>Only add pages that genuinely describe this trail—not map starts, searches, or nearby articles.</p></div></div>
+        <div id="source-list" class="source-list"></div>
+        <button type="button" id="add-source" class="button secondary">+ Add source</button>
+      </section>
+
+      <section class="form-section">
+        <div class="section-title"><span>06</span><div><h2>Final review</h2><p>Notes stay in the catalog record. Rights confirmation is required before approval.</p></div></div>
+        <label>Review notes<textarea name="review_notes" rows="4"></textarea></label>
+        <label class="rights"><input type="checkbox" name="rights_confirmed"><span><strong>Publication rights confirmed</strong><small>I confirm this GPX may be published and downloaded from the website.</small></span></label>
+      </section>
+    </form>
+  </main>
+
+  <footer class="action-bar"><div><span id="save-state">No unsaved changes</span><small>Ctrl+S saves the current trail</small></div><div><button id="archive" class="button danger">Remove from catalog</button><button id="open-public" class="button secondary">Open trail page ↗</button><button id="save" class="button">Save changes</button><button id="approve" class="button approve">Approve & next →</button></div></footer>
+  <dialog id="add-dialog">
+    <form id="add-form" method="dialog">
+      <div class="dialog-heading"><p class="eyebrow">NEW ROUTE</p><h2>Add a trail from GPX</h2><p>The GPX is copied into the collection, analyzed, and opened as a new review draft.</p></div>
+      <label>Public trail name<input name="new_name" required placeholder="For example: Ljuboten from Staro Selo"></label>
+      <label>GPX file<input name="new_gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" required></label>
+      <div class="dialog-actions"><button type="button" id="cancel-add" class="button secondary">Cancel</button><button type="submit" class="button">Import GPX</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/vendor/leaflet.js"></script>
+  <script src="/review.js"></script>
+</body>
+</html>

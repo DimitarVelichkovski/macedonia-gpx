@@ -1,0 +1,23 @@
+{
+  "point_count": 1264,
+  "track_count": 1,
+  "segment_count": 1,
+  "distance_km": 14.56,
+  "ascent_m": 0,
+  "descent_m": 0,
+  "elevation_min_m": 0,
+  "elevation_max_m": 0,
+  "start": {
+    "lat": 41.61814556457102,
+    "lon": 20.581026636064053
+  },
+  "finish": {
+    "lat": 41.61704015918076,
+    "lon": 20.58534884825349
+  },
+  "finish_gap_m": 380,
+  "route_type_suggestion": "point_to_point",
+  "warnings": [
+    "Elevation values are constant at 0 m; elevation profile and ascent require repair or external elevation data."
+  ]
+}

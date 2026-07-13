@@ -1,9 +1,0 @@
-{
-  "slug":"babin-srt","name":"Babin Srt","status":"published","region":"Mijak region","mountain":"Bistra / Stogovo area",
-  "description":"A steep ascent from the mountain village of Gari toward the Babin Srt ridge. The route gains more than 1,200 metres over roughly ten kilometres and rewards the effort with open high-mountain terrain.",
-  "physical_difficulty":"hard","technical_difficulty":"T2","water":"No reliable route-specific drinking-water information found. Carry the full amount needed.",
-  "access":"The GPX begins near Gari. Check village-road conditions and return transport before setting out.","parking":"Informal parking may be available in Gari; not verified.",
-  "markings":"Current marking condition not verified.","hazards":["Very sustained ascent","Exposed high terrain","Route endpoint differs from start"],"recommended_seasons":["summer","autumn"],
-  "source":"Owner-supplied GPX collection","rights_confirmed":true,"verified_on":null,"review_notes":"Draft research completed; access and marking need local verification.",
-  "sources":[{"label":"Gari ridge hiking reference","url":"https://www.outdooractive.com/en/route/hiking-trail/north-macedonia/gari-to-krsiser-ridge/257082634/"}]
-}

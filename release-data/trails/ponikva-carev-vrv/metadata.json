@@ -1,0 +1,35 @@
+{
+  "slug": "ponikva-carev-vrv",
+  "name": "Ponikva – Carev Vrv",
+  "status": "published",
+  "region": "Kočani / Ponikva",
+  "mountain": "Osogovo",
+  "description": "A broad high-mountain route from the Ponikva recreation area to Carev Vrv, also called Sultan Tepe, at 2,084 metres. Much of the approach follows a wide cart road before crossing open meadows toward the summit.",
+  "physical_difficulty": "hard",
+  "technical_difficulty": "T1",
+  "water": "No dependable water source confirmed on the selected route. Carry a full supply.",
+  "access": "Ponikva is the practical road-accessed starting area. Check seasonal road and snow conditions before travel.",
+  "parking": "Parking is generally available around the Ponikva recreation area; exact trailhead parking is not verified.",
+  "markings": "Route is documented from Ponikva, but current on-ground marking condition is not verified.",
+  "hazards": [
+    "Long exposed route",
+    "Fog and wind on open plateau",
+    "Snow may persist outside summer"
+  ],
+  "recommended_seasons": [
+    "summer",
+    "autumn"
+  ],
+  "verified_on": null,
+  "review_notes": "",
+  "sources": [
+    {
+      "label": "Carev Vrv route description",
+      "url": "https://turnimedakinisam.mk/?lang=en&p=10616"
+    },
+    {
+      "label": "Ponikva trail development study",
+      "url": "https://eastregion.mk/wp-content/uploads/2022/02/Study%20for%20development%20of%20Ponikva%20on%20Osogovo%20Mountain.pdf"
+    }
+  ]
+}

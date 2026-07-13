@@ -1,0 +1,31 @@
+{
+  "slug": "cupinoo-vertikal",
+  "name": "Chupino Vertical",
+  "status": "published",
+  "region": "Vinica",
+  "mountain": "Plachkovica",
+  "description": "Chupino ertical is a vertical-kilometre route from Blatec village toward Chupino Peak. The course is approximately 5.5 km long with around 1,030 m of elevation gain, featuring a sustained and steep ascent.",
+  "physical_difficulty": "very_hard",
+  "technical_difficulty": "T3",
+  "water": "Water is available at the marked starting point in Blatec village. Carry additional water according to the weather and your needs.",
+  "access": "The route begins in Blatec village and is accessible by road. Check road and weather conditions before setting out, especially during winter.",
+  "parking": "Parking is available in Blatec village near the starting point. Park responsibly without blocking local roads or access.",
+  "markings": "Do not rely entirely on trail markings. Carry the GPX track and use reliable offline navigation.",
+  "hazards": [
+    "This is a steep, continuous ascent suitable for vertical-kilometre training and experienced mountain runners or hikers. The route ends at a different location from the start, so plan the descent or return journey in advance. Winter conditions may include snow, ice, strong wind, low visibility and slippery terrain."
+  ],
+  "recommended_seasons": [
+    "spring",
+    "summer",
+    "autumn",
+    "winter"
+  ],
+  "verified_on": "2026-07-13",
+  "review_notes": "",
+  "sources": [
+    {
+      "label": "Facebook event 2026",
+      "url": "https://www.facebook.com/events/blatec-vinica/chupino-winter-vertical-2026/1849044749056569/"
+    }
+  ]
+}

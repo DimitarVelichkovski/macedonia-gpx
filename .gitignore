@@ -40,3 +40,13 @@ next-env.d.ts
 /.wrangler/
 /outputs/
 /work/
+/.python/
+__pycache__/
+*.py[cod]
+/data/cache/
+review-server*.log
+/data/catalog.json
+/data/incoming/*
+/data/trails/*
+/public/trails/*
+/release-data/catalog.json

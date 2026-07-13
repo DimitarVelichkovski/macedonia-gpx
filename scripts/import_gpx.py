@@ -2,11 +2,15 @@
 """Import one GPX as one reviewable trail using only the Python standard library."""
 from __future__ import annotations
 
-import argparse, json, math, re, shutil
+import argparse, hashlib, json, math, re, shutil, sys
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 EARTH_RADIUS_M = 6_371_008.8
+
+for stream in (sys.stdin, sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8")
 
 def distance(a, b):
     lat1, lon1, _ = a; lat2, lon2, _ = b
@@ -16,7 +20,8 @@ def distance(a, b):
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
 
 def slugify(value):
-    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    readable = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    return readable or f"trail-{hashlib.sha1(value.encode('utf-8')).hexdigest()[:8]}"
 
 def parse(path, selected_track=None):
     root = ET.parse(path).getroot()
@@ -72,7 +77,7 @@ def main():
     if destination.exists(): raise SystemExit(f"Refusing to overwrite {destination}")
     tracks, waypoints, available_tracks = parse(args.gpx, args.track); generated = analyze(tracks); generated["waypoints"] = waypoints; generated["available_tracks"] = available_tracks; generated["selected_track"] = args.track or available_tracks[0]
     destination.mkdir(parents=True); shutil.copy2(args.gpx, destination / "route.gpx")
-    metadata = {"slug":slug,"name":name,"status":"needs_review","region":"","mountain":"","description":"","physical_difficulty":"unknown","technical_difficulty":"unknown","water":"","markings":"","hazards":[],"recommended_seasons":[],"source":"","rights_confirmed":False,"verified_on":None,"review_notes":""}
+    metadata = {"slug":slug,"name":name,"status":"needs_review","region":"","mountain":"","description":"","physical_difficulty":"unknown","technical_difficulty":"unknown","water":"","access":"","parking":"","markings":"","hazards":[],"recommended_seasons":[],"source":"Local review GUI upload","rights_confirmed":False,"verified_on":None,"review_notes":"","sources":[]}
     (destination/"metadata.json").write_text(json.dumps(metadata,indent=2)+"\n",encoding="utf-8")
     (destination/"generated.json").write_text(json.dumps(generated,indent=2)+"\n",encoding="utf-8")
     coordinates = [[point[1], point[0], point[2]] for track in tracks for segment in track for point in segment]

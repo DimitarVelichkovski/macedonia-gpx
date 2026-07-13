@@ -1,0 +1,21 @@
+{
+  "point_count": 3246,
+  "track_count": 1,
+  "segment_count": 1,
+  "distance_km": 25.44,
+  "ascent_m": 1282,
+  "descent_m": 1520,
+  "elevation_min_m": 1080,
+  "elevation_max_m": 2066,
+  "start": {
+    "lat": 41.81620071642101,
+    "lon": 20.64262306317687
+  },
+  "finish": {
+    "lat": 41.80092561990023,
+    "lon": 20.835731299594045
+  },
+  "finish_gap_m": 16095,
+  "route_type_suggestion": "point_to_point",
+  "warnings": []
+}
