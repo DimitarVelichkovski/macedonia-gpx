@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "trail_count": 9,
   "total_distance_km": 146.44,
   "trails": [
@@ -7,55 +7,64 @@
       "slug": "28k-v3-003",
       "name": "Vodno - Matka 28K Trail Race",
       "distance_km": 26.95,
-      "verified_on": "2026-07-13"
+      "verified_on": "2026-07-13",
+      "gpx_sha256": "1d2cfddeb0961942c0f211879a217f95c3c7b4c88997e230d58f5ab82ed24e68"
     },
     {
       "slug": "adzina-reka-gostivar",
       "name": "Adzina Reka – Gostivar",
       "distance_km": 25.44,
-      "verified_on": null
+      "verified_on": null,
+      "gpx_sha256": "02bf33133ab43d37532cdab4f28481afefb3682d4320d50fab1188865409e4d7"
     },
     {
       "slug": "belasica-tumba",
       "name": "Tumba",
       "distance_km": 13.2,
-      "verified_on": "2026-07-13"
+      "verified_on": "2026-07-13",
+      "gpx_sha256": "3e068093f13066c102a073484bc0c87a40eaca01999f333196efa559966e4239"
     },
     {
       "slug": "cupinoo-vertikal",
       "name": "Chupino Vertical",
       "distance_km": 5.3,
-      "verified_on": "2026-07-13"
+      "verified_on": "2026-07-13",
+      "gpx_sha256": "331b8ec36ba78aac2f7ba74431c41faf78cc0cfcd9edc632c095ccccca889985"
     },
     {
       "slug": "dobra-voda-zelena-reka",
       "name": "Dobra Voda",
       "distance_km": 18.07,
-      "verified_on": "2026-07-13"
+      "verified_on": "2026-07-13",
+      "gpx_sha256": "9dc5047ce51a2375bfb36299588da684cc9b8f9eac00d69ac9ddfa723fc4df62"
     },
     {
       "slug": "gari-babin-srt-gari",
       "name": "Babin Srt",
       "distance_km": 10.29,
-      "verified_on": "2026-07-13"
+      "verified_on": "2026-07-13",
+      "gpx_sha256": "782c8289288a94fef281975196862162ec35b7b5da727a17f97e81de476697d2"
     },
     {
       "slug": "golem-korab",
       "name": "Golem Korab",
       "distance_km": 17.94,
-      "verified_on": "2026-07-13"
+      "verified_on": "2026-07-13",
+      "gpx_sha256": "8d99135a762be653e1f0a88909afdafd76a9cb18b32a52c29caeb7ec07c78ad9"
     },
     {
       "slug": "krcin",
       "name": "Golem Krcin",
       "distance_km": 14.56,
-      "verified_on": null
+      "verified_on": null,
+      "gpx_sha256": "1d040fd8e8575f4e53b0f760fe1a84e3ecb4c7fdfd1e90030f057a18bdcedf39"
     },
     {
       "slug": "ponikva-carev-vrv",
       "name": "Ponikva – Carev Vrv",
       "distance_km": 14.69,
-      "verified_on": null
+      "verified_on": null,
+      "gpx_sha256": "d393e0fd2aaa9bd812b91ff892411e4f434f81abdea6733a7e29f09f0a109474"
     }
   ]
 }

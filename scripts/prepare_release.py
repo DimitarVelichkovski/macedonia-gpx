@@ -6,11 +6,12 @@ import argparse
 import json
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from release import REQUIRED_FILES, ROOT, SLUG, check_snapshot, make_manifest, read_json
+from review_gui import missing_fields
 
-ROOT = Path(__file__).resolve().parents[1]
-REQUIRED_FILES = ("metadata.json", "generated.json", "route.gpx", "route.geojson")
 PUBLIC_GENERATED_FIELDS = (
     "point_count", "track_count", "segment_count", "distance_km", "ascent_m",
     "descent_m", "elevation_min_m", "elevation_max_m",
@@ -50,78 +51,88 @@ def public_sources(sources: list[dict]) -> list[dict]:
     ]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Snapshot approved trails for a public release.")
-    parser.add_argument("--trails", type=Path, default=ROOT / "data" / "trails")
-    parser.add_argument("--release", type=Path, default=ROOT / "release-data" / "trails")
-    args = parser.parse_args()
-    args.release.mkdir(parents=True, exist_ok=True)
-
-    approved: list[tuple[Path, dict, dict]] = []
-    for folder in sorted(args.trails.iterdir()):
-        metadata_path = folder / "metadata.json"
-        generated_path = folder / "generated.json"
-        if not metadata_path.exists() or not generated_path.exists():
+def snapshot(trails: Path, release: Path, version: str, replace: bool = False) -> dict:
+    """Stage all changes and validate before replacing any public files."""
+    trails, release = trails.resolve(), release.resolve()
+    if trails == release or trails in release.parents or release in trails.parents:
+        raise ValueError("Review and release folders must be separate")
+    if not trails.is_dir():
+        raise ValueError("No local review library. Build from release-data with npm run release.")
+    approved = []
+    for folder in sorted(trails.iterdir()):
+        path = folder / "metadata.json"
+        if not path.is_file():
             continue
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
+        metadata = read_json(path)
         if metadata.get("status") != "published":
             continue
-        missing_files = [name for name in REQUIRED_FILES if not (folder / name).exists()]
-        if missing_files:
-            raise SystemExit(f"Cannot release {folder.name}: missing {', '.join(missing_files)}")
-        if not metadata.get("rights_confirmed"):
-            raise SystemExit(f"Cannot release {folder.name}: publication rights are not confirmed")
-        generated = json.loads(generated_path.read_text(encoding="utf-8-sig"))
-        approved.append((folder, metadata, generated))
+        if folder.is_symlink() or not SLUG.fullmatch(folder.name) or metadata.get("slug") != folder.name:
+            raise ValueError(f"Invalid public slug: {folder.name}")
+        for name in REQUIRED_FILES:
+            if (folder / name).is_symlink() or not (folder / name).is_file():
+                raise ValueError(f"{folder.name}: missing or unsafe {name}")
+        if metadata.get("rights_confirmed") is not True:
+            raise ValueError(f"{folder.name}: publication rights are not confirmed")
+        missing = missing_fields(metadata)
+        if missing:
+            raise ValueError(f"{folder.name}: missing {', '.join(missing)}")
+        approved.append((folder, metadata, read_json(folder / "generated.json")))
 
-    approved_slugs = {metadata["slug"] for _, metadata, _ in approved}
-    for existing in args.release.iterdir():
-        if existing.is_dir() and existing.name not in approved_slugs:
-            shutil.rmtree(existing)
+    if not approved:
+        raise ValueError("No approved local trails. The existing release is unchanged.")
+    release.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path = release.parent / "manifest.json"
+    with TemporaryDirectory(dir=release.parent) as work:
+        staging = Path(work) / "trails"
+        staging.mkdir()
+        if not replace and (manifest_path.exists() or release.exists() and any(release.iterdir())):
+            previous = read_json(manifest_path)
+            check_snapshot(release.parent, previous["version"], trails=release)
+            shutil.copytree(release, staging, dirs_exist_ok=True)
+        for folder, metadata, generated in approved:
+            destination = staging / folder.name
+            destination.mkdir(exist_ok=True)
+            release_metadata = {key: metadata.get(key) for key in PUBLIC_METADATA_FIELDS}
+            release_metadata["review_notes"] = ""
+            release_metadata["sources"] = public_sources(metadata.get("sources") or [])
+            release_generated = {key: generated[key] for key in PUBLIC_GENERATED_FIELDS if key in generated}
+            for name, data in (("metadata.json", release_metadata), ("generated.json", release_generated)):
+                (destination / name).write_text(
+                    json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            for name in ("route.gpx", "route.geojson"):
+                shutil.copy2(folder / name, destination / name)
 
-    manifest_trails = []
-    for folder, metadata, generated in approved:
-        destination = args.release / metadata["slug"]
-        destination.mkdir(parents=True, exist_ok=True)
-        release_metadata = {
-            field: metadata.get(field)
-            for field in PUBLIC_METADATA_FIELDS
-        }
-        release_metadata["review_notes"] = ""
-        release_metadata["sources"] = public_sources(metadata.get("sources") or [])
-        release_generated = {
-            field: generated.get(field)
-            for field in PUBLIC_GENERATED_FIELDS
-            if field in generated
-        }
-        (destination / "metadata.json").write_text(
-            json.dumps(release_metadata, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        (destination / "generated.json").write_text(
-            json.dumps(release_generated, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        shutil.copy2(folder / "route.gpx", destination / "route.gpx")
-        shutil.copy2(folder / "route.geojson", destination / "route.geojson")
-        manifest_trails.append({
-            "slug": metadata["slug"],
-            "name": metadata["name"],
-            "distance_km": generated.get("distance_km", 0),
-            "verified_on": metadata.get("verified_on"),
-        })
+        manifest = make_manifest(staging, version)
+        staged_manifest = Path(work) / "manifest.json"
+        staged_manifest.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        backup = Path(work) / "previous"
+        if release.exists():
+            release.rename(backup)
+        try:
+            staging.rename(release)
+            staged_manifest.replace(manifest_path)
+        except BaseException:
+            if release.exists():
+                release.rename(staging)
+            if backup.exists():
+                backup.rename(release)
+            raise
+    return manifest
 
-    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    manifest = {
-        "version": package["version"],
-        "trail_count": len(manifest_trails),
-        "total_distance_km": round(sum(trail["distance_km"] for trail in manifest_trails), 2),
-        "trails": manifest_trails,
-    }
-    manifest_path = args.release.parent / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Release {manifest['version']}: {manifest['trail_count']} approved trails, {manifest['total_distance_km']} km")
-    print(f"Snapshot: {args.release}")
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Merge approved local trails into the release snapshot.")
+    parser.add_argument("--trails", type=Path, default=ROOT / "data" / "trails")
+    parser.add_argument("--release", type=Path, default=ROOT / "release-data" / "trails")
+    parser.add_argument("--replace", action="store_true",
+                        help="Replace the full snapshot. Omitted or archived routes will be removed.")
+    args = parser.parse_args()
+    try:
+        manifest = snapshot(args.trails, args.release, read_json(ROOT / "package.json")["version"], args.replace)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    print(f"Release {manifest['version']}: {manifest['trail_count']} trails, {manifest['total_distance_km']} km")
     return 0
 
 

@@ -1,6 +1,6 @@
 {
   "name": "macedonia-trails",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -9,7 +9,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "npm run build",
+    "test": "npm run release",
+    "test:trails": "python3 -m unittest discover -s tests -v",
+    "release": "npm run test:trails && npm run lint && python3 scripts/release.py",
     "lint": "eslint . --ignore-pattern .next"
   },
   "dependencies": {
