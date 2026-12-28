@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -25,13 +26,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: npm ci
-      - name: Build approved trail catalog
-        run: python scripts/build_catalog.py --trails release-data/trails --output release-data/catalog.json --published-only --clean-public
-      - name: Build static site
-        env:
-          TRAIL_CATALOG_PATH: release-data/catalog.json
-        run: npm run build
+      - name: Test and verify the public export
+        run: bash scripts/linux.sh setup
       - uses: actions/configure-pages@v6
         with:
           enablement: true

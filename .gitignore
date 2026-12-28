@@ -47,6 +47,7 @@ __pycache__/
 review-server*.log
 /data/catalog.json
 /data/incoming/*
+/data/processed/
 /data/trails/*
 /public/trails/*
 /release-data/catalog.json

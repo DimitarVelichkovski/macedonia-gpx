@@ -1141,6 +1141,8 @@ def import_one(
     client: HttpClient | None,
     source_label: str,
     rights_confirmed: bool,
+    title: str | None = None,
+    source_url: str | None = None,
 ) -> dict[str, Any]:
     existing = existing_destination(output, gpx_path)
     if existing is not None:
@@ -1159,7 +1161,7 @@ def import_one(
         if len(parsed.track_names) == 1
         else gpx_path.stem
     )
-    name = clean_text(internal_name, gpx_path.stem)
+    name = clean_text(title or internal_name, gpx_path.stem)
     desired_slug = slugify(name or gpx_path.stem)
     slug, destination = unique_destination(output, desired_slug, gpx_path)
 
@@ -1188,6 +1190,9 @@ def import_one(
         reverse_result,
         wikipedia_articles,
     )
+
+    if source_url:
+        sources.insert(0, {"label": name, "url": source_url})
 
     metadata = create_metadata(
         slug=slug,

@@ -7,17 +7,72 @@ A curated, map-first catalog of hiking routes across North Macedonia. The site i
 - Node.js 22.13 or newer
 - Python 3.10 or newer (for GPX importing)
 
-## Website
+## Linux quick start
+
+From a clean checkout with Git, Python 3.10+ and Node.js 22.13+ with npm, run
 
 ```bash
-npm install
-npm run dev
-npm run build
+bash scripts/linux.sh setup
+bash scripts/linux.sh preview
 ```
 
-The production site is written to `out/` and deployed by `.github/workflows/pages.yml`.
+Setup installs the locked dependencies, runs offline tests and lint, validates the
+committed routes, exports the site to `out/` and writes the route ZIP and SHA-256
+file to `dist/`. Preview rebuilds and serves the public catalog at
+<http://127.0.0.1:3000/>. Use Ctrl+C to stop it. For live code edits, run
+`bash scripts/linux.sh dev`. Both use the committed public snapshot.
 
-## Prepare a release
+| Command | Result |
+| --- | --- |
+| `bash scripts/linux.sh check` | Check package versions, manifest, GPX hashes, coordinates, segments and distances with Python alone. |
+| `bash scripts/linux.sh import` | Import GPX files from `data/incoming/` offline and rebuild the private catalog. A file or folder argument is optional. |
+| `bash scripts/linux.sh fetch ~/Downloads/trail-queue.json` | Fetch only the direct links you selected, cache valid GPX files and create private drafts with source pages. |
+| `bash scripts/linux.sh review` | Open the local review desk at <http://127.0.0.1:8765/>. A new clone starts with an empty private library. |
+| `bash scripts/linux.sh snapshot` | Merge locally approved trails into `release-data/`. Inspect the Git diff before committing. |
+| `bash scripts/linux.sh release` | Rerun tests, lint, export checks and packaging without publishing. |
+
+A download queue is a JSON array. Each entry has a `title`, a source `page` and a
+direct `gpx` URL. Use only sources that allow your intended download. For example,
+
+```json
+[{"title":"Bunec","page":"https://npmavrovo.mk/gpx","gpx":"https://npmavrovo.mk/sites/template/docs/78e6d2b21986b0e479bae3678eab2115.gpx"}]
+```
+
+The importer accepts direct HTTPS files on the hosts in `scripts/import_links.py`
+and rejects redirects and files over 20 MiB. Reruns use the URL cache in
+`data/cache/downloads/` and skip imported files. A partial failure returns a
+nonzero exit code and keeps successful drafts. Review the actual course, dates,
+conditions, hazards, source permissions and GPX contents before approving.
+Downloaded files always start without publication rights confirmed.
+
+## Release checks and publishing
+
+Public builds use `release-data/trails` exclusively. Running a build refreshes
+generated `public/trails` assets. Keep original files in the private data folders.
+After importing, use the local review desk to confirm rights and approve trails.
+The snapshot command preserves routes missing from a partial library. Removing
+a published route requires a complete reviewed library and the explicit
+`--replace` option. Always inspect the resulting files. An empty set of approvals
+is rejected in both modes.
+
+PRs run **Check and package trails** with read-only repository permissions.
+The downloadable artifact includes the checked GPX and GeoJSON files, a
+manifest and a separate SHA-256 checksum. Reviewers can verify it from the
+directory containing the ZIP by running `sha256sum -c *.zip.sha256`.
+
+Merging to `main` runs the Pages deployment. A GitHub Release is a separate
+manual choice. In **Actions → Check and package trails → Run workflow**, choose
+`main` and enter the exact new tag matching package.json, for example `v0.2.0`.
+A blank tag runs checks only. The publish job requires a matching version, a
+current main commit and a new tag. It never overwrites an existing release.
+
+For a future version, use `npm version minor --no-git-tag-version` (or `patch`),
+refresh the snapshot from approved local data or update just the manifest
+version for a code-only change, then rerun the checks and review the diff.
+To preview private drafts after importing, use `python3 scripts/build_catalog.py`
+followed by `npm run dev -- --hostname 127.0.0.1` in a separate terminal.
+
+## Windows release preparation
 
 The release snapshot includes only trails that are marked `published` and have
 publication rights confirmed. Your editable review library remains local.
@@ -29,13 +84,12 @@ $env:TRAIL_CATALOG_PATH = "release-data/catalog.json"
 npm run build
 ```
 
-GitHub Actions runs the same isolated catalog build, so saving another trail in
-the local review desk cannot accidentally add it to an in-progress release.
+GitHub Actions builds the committed snapshot in a clean checkout.
 
 ## Import incoming GPX files
 
 ```bash
-PowerShell -ExecutionPolicy Bypass -File scripts/import.ps1 --offline --rights-confirmed
+PowerShell -ExecutionPolicy Bypass -File scripts/import.ps1 --offline
 ```
 
 The command is safe to rerun: already imported source files are skipped, existing curated metadata is preserved, and `data/catalog.json` plus public route assets are regenerated. Omit `--offline` to add cached OpenStreetMap, Nominatim and Wikipedia candidates.
