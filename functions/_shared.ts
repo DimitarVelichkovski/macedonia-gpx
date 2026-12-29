@@ -182,7 +182,13 @@ export function validateMetadata(value: unknown): value is TrailMetadata {
   return true;
 }
 
-export function approvalGaps(metadata: TrailMetadata, hasGpx: boolean, hasGeojson: boolean, verifiedFields: Set<string>): string[] {
+export function approvalGaps(
+  metadata: TrailMetadata,
+  hasGpx: boolean,
+  hasGeojson: boolean,
+  verifiedFields: Set<string>,
+  geometryWarning = false,
+): string[] {
   const gaps: string[] = [];
   for (const field of ["name", "region", "mountain", "description", "physical_difficulty", "technical_difficulty", "winter_difficulty"]) {
     const value = metadata[field as keyof TrailMetadata];
@@ -191,6 +197,7 @@ export function approvalGaps(metadata: TrailMetadata, hasGpx: boolean, hasGeojso
     }
   }
   if (!hasGpx || !hasGeojson) gaps.push("private GPX and GeoJSON files are required");
+  if (geometryWarning) gaps.push("GPX and GeoJSON geometry needs repair");
   if (!metadata.rights_confirmed) gaps.push("publication rights are not confirmed");
   if (!metadata.source_date || !["own work", "author consent", "CC0", "CC BY 4.0"].includes(metadata.license) ||
       !metadata.permission_evidence.trim()) {

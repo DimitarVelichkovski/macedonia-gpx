@@ -87,11 +87,19 @@ function routeMetrics(geometry: RouteGeometry): Metric {
   };
 }
 
-export default function AdminRouteMap({ trailId, available }: { trailId: string; available: boolean }) {
+export default function AdminRouteMap({ trailId, available, geometryWarning = false }: {
+  trailId: string;
+  available: boolean;
+  geometryWarning?: boolean;
+}) {
   const mapElement = useRef<HTMLDivElement>(null);
   const canvasElement = useRef<HTMLCanvasElement>(null);
   const [geometry, setGeometry] = useState<RouteGeometry | null>(null);
-  const [message, setMessage] = useState(available ? "Loading private route…" : "Private GPX and GeoJSON files are not attached.");
+  const [message, setMessage] = useState(available
+    ? "Loading private route…"
+    : geometryWarning
+      ? "Source route geometry needs repair. Original private GPX and GeoJSON files remain available."
+      : "Private GPX and GeoJSON files are not attached.");
   const [metrics, setMetrics] = useState<Metric | null>(null);
 
   useEffect(() => {

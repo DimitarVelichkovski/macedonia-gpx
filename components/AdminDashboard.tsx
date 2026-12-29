@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import AdminRouteMap from "./AdminRouteMap";
+import LegacyLibraryImport from "./LegacyLibraryImport";
 import styles from "./AdminDashboard.module.css";
 
 type User = { login: string; role: "owner" | "reviewer" };
@@ -65,12 +66,14 @@ type TrailDetail = {
   fields: FieldReview[];
   missing: string[];
   files: { gpx: boolean; geojson: boolean };
+  geometry_warning: boolean;
   comments: { id: number; author_login: string; body: string; created_at: string }[];
   history: {
     id: number; revision: number; actor_login: string; action: string;
     before_json: string | null; after_json: string | null; note: string; created_at: string;
   }[];
 };
+type PrivateSourceFile = { filename: "REVIEW.md" | "suggestions.json" | "route.geojson"; size: number };
 
 const reviewableFields: { key: keyof Metadata; label: string }[] = [
   { key: "name", label: "Trail name" },
@@ -159,6 +162,7 @@ function prettyDate(value: string): string {
 export default function AdminDashboard() {
   const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [password, setPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [isError, setIsError] = useState(false);
   const [trails, setTrails] = useState<TrailListItem[]>([]);
@@ -172,6 +176,8 @@ export default function AdminDashboard() {
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState<TrailDetail | null>(null);
   const [draft, setDraft] = useState<Metadata | null>(null);
+  const [sourceFiles, setSourceFiles] = useState<PrivateSourceFile[]>([]);
+  const [sourceFileError, setSourceFileError] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ current_trail_id: string | null; updated_at: string | null }>({
     current_trail_id: null, updated_at: null,
@@ -184,8 +190,8 @@ export default function AdminDashboard() {
   const [referenceUrl, setReferenceUrl] = useState("");
   const [users, setUsers] = useState<{ login: string; role: string; active: number; created_at: string }[]>([]);
   const [showUsers, setShowUsers] = useState(false);
-  const [inviteLogin, setInviteLogin] = useState("");
   const [newTrailOpen, setNewTrailOpen] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [newTrailName, setNewTrailName] = useState("");
   const [newTrailSlug, setNewTrailSlug] = useState("");
 
@@ -259,6 +265,18 @@ export default function AdminDashboard() {
       setSelectedId(id);
       setDetail(response.trail);
       setDraft(response.trail.metadata);
+      setSourceFiles([]);
+      setSourceFileError("");
+      try {
+        const sourceResponse = await request<{ sources: PrivateSourceFile[] }>(
+          `/api/admin/trails/${encodeURIComponent(id)}/source-files`,
+        );
+        setSourceFiles(sourceResponse.sources);
+      } catch (sourceError) {
+        setSourceFileError(sourceError instanceof Error
+          ? sourceError.message
+          : "Legacy source files could not be loaded.");
+      }
       setFieldNote("");
       setReferenceLabel("");
       setReferenceUrl("");
@@ -420,22 +438,6 @@ export default function AdminDashboard() {
     }
   }
 
-  async function inviteReviewer(event: FormEvent) {
-    event.preventDefault();
-    if (!inviteLogin.trim()) return;
-    setBusy(true);
-    try {
-      await request("/api/admin/users", { method: "POST", body: JSON.stringify({ login: inviteLogin.trim() }) });
-      setInviteLogin("");
-      await loadUsers();
-      showMessage("Reviewer access granted. The account can sign in with GitHub now.");
-    } catch (error) {
-      showMessage(error instanceof Error ? error.message : "Reviewer could not be invited.", true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function revokeReviewer(login: string) {
     if (!window.confirm(`Revoke reviewer access for ${login}?`)) return;
     setBusy(true);
@@ -459,17 +461,40 @@ export default function AdminDashboard() {
     }
   }
 
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const payload = await request<{ user: User }>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      });
+      setPassword("");
+      setUser(payload.user);
+      showMessage("");
+    } catch (error) {
+      showMessage(error instanceof Error ? error.message : "Sign-in could not be completed.", true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!authChecked) return <main className={styles.dashboard}><p className={styles.empty}>Checking private session…</p></main>;
   if (!user) {
-    const unauthorized = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("login") === "not-authorized";
     return <main className={styles.dashboard}>
       <section className={styles.login}>
         <p className={styles.eyebrow}>MACEDONIA TRAILS · PRIVATE</p>
         <h1>Trail administration</h1>
-        <p>Sign in with an owner-approved GitHub account. Draft routes and review evidence are private.</p>
-        {unauthorized && <p className={`${styles.notice} ${styles.noticeError}`} role="alert">This GitHub account has not been invited.</p>}
+        <p>Enter the 32+ character preview password configured by the owner.</p>
         {notice && <p className={`${styles.notice} ${isError ? styles.noticeError : ""}`} role="alert">{notice}</p>}
-        <a className={styles.button} href="/api/auth/login">Continue with GitHub</a>
+        <form className={styles.form} onSubmit={(event) => void login(event)}>
+          <label className={styles.field}>
+            <span>Admin password</span>
+            <input autoComplete="current-password" type="password" maxLength={256} value={password}
+              onChange={(event) => setPassword(event.target.value)} required />
+          </label>
+          <button className={styles.button} type="submit" disabled={busy}>Sign in</button>
+        </form>
       </section>
     </main>;
   }
@@ -562,15 +587,13 @@ export default function AdminDashboard() {
         {notice && <p className={`${styles.notice} ${isError ? styles.noticeError : ""}`} role={isError ? "alert" : "status"}>{notice}</p>}
         {showUsers && user.role === "owner" && <section className={styles.panel}>
           <div className={styles.panelHeader}>
-            <div><p className={styles.eyebrow}>OWNER ONLY</p><h2 className={styles.sectionTitle}>Reviewer accounts</h2></div>
+            <div>
+              <p className={styles.eyebrow}>OWNER ONLY</p>
+              <h2 className={styles.sectionTitle}>Reviewer accounts</h2>
+              <p className={styles.sectionCopy}>Individual reviewer sign-in is unavailable in owner-password mode.</p>
+            </div>
             <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShowUsers(false)}>Close</button>
           </div>
-          <form className={styles.userForm} onSubmit={inviteReviewer}>
-            <label className={styles.fieldLabel}>GitHub username
-              <input className={styles.control} value={inviteLogin} onChange={(event) => setInviteLogin(event.target.value)} required maxLength={39} pattern="[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}" />
-            </label>
-            <button className={styles.button} disabled={busy}>Invite reviewer</button>
-          </form>
           <ul className={styles.userList}>
             {users.map((item) => <li className={styles.userItem} key={item.login}>
               <span>{item.login} · {item.role} · {item.active ? "active" : "revoked"}</span>
@@ -580,8 +603,14 @@ export default function AdminDashboard() {
         </section>}
 
         {user.role === "owner" && !showUsers && <div>
-          <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => { setShowUsers(true); void loadUsers(); }}>Manage reviewers</button>
+          <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => { setShowUsers(true); void loadUsers(); }}>Review existing reviewer accounts</button>
+          <button type="button" className={`${styles.button} ${styles.secondary}`}
+            onClick={() => setShowImport((open) => !open)}>
+            {showImport ? "Close library import" : "Import local library"}
+          </button>
         </div>}
+        {showImport && user.role === "owner" && <LegacyLibraryImport
+          onComplete={() => setReloadCounter((count) => count + 1)} />}
 
         {!detail || !draft ? <section className={styles.panel}><p className={styles.empty}>Select a trail to resume its review.</p></section> : <>
           <div className={styles.workspaceHeading}>
@@ -592,9 +621,25 @@ export default function AdminDashboard() {
             </div>
             <div className={styles.actions}>
               <button type="button" className={`${styles.button} ${styles.secondary}`} disabled={!detail.files.gpx} onClick={() => window.open(`/api/admin/trails/${encodeURIComponent(detail.id)}/files/gpx`, "_blank", "noopener,noreferrer")}>Private GPX</button>
+              <button type="button" className={`${styles.button} ${styles.secondary}`} disabled={!detail.files.geojson} onClick={() => window.open(`/api/admin/trails/${encodeURIComponent(detail.id)}/files/geojson`, "_blank", "noopener,noreferrer")}>Private GeoJSON</button>
               <button type="button" className={styles.button} disabled={busy || !hasChanges || detail.status === "archived"} onClick={() => void saveTrail()}>Save edits</button>
             </div>
           </div>
+
+          {(sourceFiles.length > 0 || sourceFileError) && <section className={styles.panel}>
+            <h2 className={styles.sectionTitle}>Original private review files</h2>
+            <p className={styles.sectionCopy}>Preserved source files are downloadable for reference and are never treated as verified edits.</p>
+            {sourceFileError
+              ? <p className={`${styles.notice} ${styles.noticeError}`} role="alert">{sourceFileError}</p>
+              : <div className={styles.actions}>
+                {sourceFiles.map((source) => <a
+                  className={`${styles.button} ${styles.secondary}`}
+                  href={`/api/admin/trails/${encodeURIComponent(detail.id)}/source-files/${encodeURIComponent(source.filename)}`}
+                  download={source.filename}
+                  key={source.filename}
+                >{source.filename === "route.geojson" ? "Original route.geojson (pre-repair)" : source.filename} · {(source.size / 1024).toFixed(1)} KB</a>)}
+              </div>}
+          </section>}
 
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
@@ -610,7 +655,8 @@ export default function AdminDashboard() {
             </div>
           </section>
 
-          <AdminRouteMap key={detail.id} trailId={detail.id} available={detail.files.geojson} />
+          <AdminRouteMap key={detail.id} trailId={detail.id} available={detail.files.geojson && !detail.geometry_warning}
+            geometryWarning={detail.geometry_warning} />
 
           <form className={styles.panel} onSubmit={saveTrail}>
             <div className={styles.panelHeader}>
