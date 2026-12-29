@@ -6,14 +6,24 @@ root="$HOME/.local/share/macedonia-gpx-queue"
 units="$HOME/.config/systemd/user"
 for tool in python3 gh codex git node systemctl; do command -v "$tool" >/dev/null; done
 mkdir -p "$root" "$units"
-install -m 700 codex_queue.py "$root/worker.py"
+exec 9>"$root/lock"
+flock -n 9 || { echo 'Job active. Wait for completion before upgrading.' >&2; exit 1; }
 export PATH="$(dirname "$(command -v codex)")":"$(dirname "$(command -v gh)")":"$(dirname "$(command -v node)")":/usr/local/bin:/usr/bin:/bin
 unset OPENAI_API_KEY CODEX_API_KEY GH_TOKEN GITHUB_TOKEN
 codex login status 2>&1 | grep -qi 'logged in using chatgpt' || {
     echo 'Run codex login with your ChatGPT account first.' >&2
     exit 1
 }
-python3 "$root/worker.py"
+codex exec --help | grep -q -- '--ignore-user-config' || {
+    echo 'Codex must support --ignore-user-config.' >&2
+    exit 1
+}
+python3 codex_queue.py --check-access
+if [[ -f "$root/worker.py" ]]; then
+    cp -p "$root/worker.py" "$root/worker.py.previous"
+fi
+install -m 700 codex_queue.py "$root/worker.next"
+mv "$root/worker.next" "$root/worker.py"
 cat > "$units/mk-gpx-queue.service" <<EOF
 [Unit]
 Description=Macedonia GPX single Codex job
@@ -40,5 +50,6 @@ AccuracySec=10s
 WantedBy=timers.target
 EOF
 systemctl --user daemon-reload
+flock -u 9
 systemctl --user enable --now mk-gpx-queue.timer
 systemctl --user is-active mk-gpx-queue.timer
