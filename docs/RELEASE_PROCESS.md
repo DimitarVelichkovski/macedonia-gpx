@@ -1,0 +1,9 @@
+# Controlled releases
+Before this change lands, main pushes still publish GitHub Pages. Coordinate the transition with the maintainer. Afterward only the maintainer should manually dispatch Deploy GitHub Pages from main with the full approved main SHA after acceptance. A SHA is a confirmation, not an identity check. GitHub users with workflow write permission must follow this procedure. Verify that main has not advanced and review the selected workflow revision.
+
+Record the previous successful deployment, commit, version, manifest, ZIP checksum and URLs. Confirm check passed, QA evidence matches the SHA, rights are cleared, and package and snapshot versions agree. Check and package trails is separate. Leave its tag blank for verification. Only a separately authorized release may supply the exact new v-prefixed version. Never overwrite an existing tag.
+
+After an authorized deployment verify HTTPS, /macedonia-gpx assets, detail refresh, map and GPX bytes against the snapshot. Log the run URL and checks. On failure stop further releases and notify the maintainer. Rehearse offline in a clean worktree at the recorded stable SHA with GITHUB_ACTIONS=true bash scripts/linux.sh setup. Compare public files and downloads. For actual recovery use a reviewed revert PR preserving manual gates, rerun checks and obtain explicit authorization to dispatch the restored main SHA. Never reset main.
+
+## Proposed #51 procedure only
+Keep automatic Cloudflare production builds disabled. After #45 acceptance and explicit migration approval, separately authorize a manual deployment of the accepted root export on pages.dev. Confirm the build SHA, root assets, deep links and GPX. Keep GitHub Pages available. On failure obtain rollback approval, return links to the retained GitHub Pages URL and restore the recorded stable Pages deployment in the dashboard. Verify both URLs and record evidence. No traffic switch, billing change or live rollback is part of this PR.
