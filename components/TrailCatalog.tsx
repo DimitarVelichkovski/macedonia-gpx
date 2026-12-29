@@ -12,6 +12,7 @@ export default function TrailCatalog({ trails }: { trails: Trail[] }) {
   const [distance, setDistance] = useState("all");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("review");
+  const hasDrafts = trails.some((trail) => trail.status !== "published");
   const regions = useMemo(
     () => Array.from(new Set(trails.map((trail) => trail.region).filter(Boolean))).sort(),
     [trails],
@@ -47,12 +48,12 @@ export default function TrailCatalog({ trails }: { trails: Trail[] }) {
     </div>
     <div className="filter-bar">
       <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search trail, mountain or region…" aria-label="Search trails" />
-      <Filter value={status} set={setStatus} label="Review status" options={[["all", "All routes"], ["published", "Reviewed"], ["needs_review", "Needs review"]]} />
+      {hasDrafts && <Filter value={status} set={setStatus} label="Review status" options={[["all", "All routes"], ["published", "Reviewed"], ["needs_review", "Needs review"]]} />}
       <Filter value={level} set={setLevel} label="Difficulty" options={[["all", "All levels"], ["easy", "Easy"], ["moderate", "Moderate"], ["hard", "Hard"], ["very_hard", "Very hard"]]} />
       <Filter value={distance} set={setDistance} label="Distance" options={[["all", "Any distance"], ["short", "Under 10 km"], ["medium", "10–20 km"], ["long", "Over 20 km"]]} />
       <Filter value={type} set={setType} label="Route type" options={[["all", "Any type"], ["loop", "Loop"], ["point_to_point", "Point to point"]]} />
       <Filter value={region} set={setRegion} label="Region" options={[["all", "All regions"], ...regions.map((value) => [value, value])]} />
-      <Filter value={sort} set={setSort} label="Sort by" options={[["review", "Review status"], ["name", "Name"], ["distance", "Shortest"], ["ascent", "Most ascent"]]} />
+      <Filter value={sort} set={setSort} label="Sort by" options={[["review", hasDrafts ? "Review status" : "Default order"], ["name", "Name"], ["distance", "Shortest"], ["ascent", "Most ascent"]]} />
     </div>
     <div className="trail-grid real-grid">
       {visible.map((trail, index) => <a className="trail-card" href={`${base}/trails/${trail.slug}/`} key={trail.slug}>

@@ -60,12 +60,31 @@ def geometry_preview_path(geometry: dict | None, width: int = 220, height: int =
         paths.append(" ".join(commands))
     return " ".join(paths)
 
+def overview_lines(geometry: dict) -> list:
+    """Sample the national overview while retaining endpoints, segments and bounds."""
+    coords = geometry["coordinates"]
+    lines = [coords] if geometry["type"] == "LineString" else coords
+    result = []
+    for line in lines:
+        if len(line) < 2:
+            continue
+        keep = set(range(0, len(line), (len(line) + 119) // 120))
+        keep.add(len(line) - 1)
+        for axis in (0, 1):
+            for extreme in (min, max):
+                keep.add(extreme(range(len(line)), key=lambda i: line[i][axis]))
+        # Leaflet expects latitude first. Omit elevation and all source properties.
+        result.append([[line[i][1], line[i][0]] for i in sorted(keep)])
+    return result
+
+
 def main() -> int:
     parser=argparse.ArgumentParser(); parser.add_argument("--trails",type=Path,default=Path("data/trails")); parser.add_argument("--output",type=Path,default=Path("data/catalog.json")); parser.add_argument("--public",type=Path,default=Path("public/trails")); parser.add_argument("--published-only",action="store_true"); parser.add_argument("--clean-public",action="store_true"); args=parser.parse_args()
     if args.clean_public and args.public.exists():
         for pattern in ("*.gpx", "*.geojson"):
             for stale in args.public.glob(pattern):
                 stale.unlink()
+    overview = []
     catalog=[]; seen_geometry=set(); args.public.mkdir(parents=True,exist_ok=True)
     folders=sorted((path for path in args.trails.iterdir() if path.is_dir()),key=lambda p: (json.loads((p/"metadata.json").read_text(encoding="utf-8-sig")).get("status") != "published",p.name) if (p/"metadata.json").exists() else (True,p.name))
     for folder in folders:
@@ -80,6 +99,10 @@ def main() -> int:
             fingerprint=hashlib.sha256(json.dumps(geometry,sort_keys=True,separators=(",",":")).encode()).hexdigest()
             if fingerprint in seen_geometry: continue
             seen_geometry.add(fingerprint)
+            if metadata["status"] == "published":
+                lines = overview_lines(geometry)
+                if lines:
+                    overview.append({"name": metadata["name"], "lines": lines})
         item={**metadata,**{key:generated.get(key) for key in ("distance_km","ascent_m","descent_m","elevation_min_m","elevation_max_m","finish_gap_m","route_type_suggestion","estimated_duration_hours","physical_difficulty_suggestion","warnings")}}
         item["sources"] = trail_specific_sources(metadata.get("sources") or [])
         item["map_preview_path"] = geometry_preview_path(geometry if geometry_path.exists() else None)
@@ -88,6 +111,8 @@ def main() -> int:
         for source_name,suffix in (("route.geojson","geojson"),("route.gpx","gpx")):
             source=folder/source_name
             if source.exists(): shutil.copy2(source,args.public/f"{metadata['slug']}.{suffix}")
+    (args.public / "overview.json").write_text(
+        json.dumps(overview, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     args.output.parent.mkdir(parents=True,exist_ok=True); args.output.write_text(json.dumps(catalog,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(f"Catalog: {len(catalog)} trails -> {args.output}"); return 0
 if __name__=="__main__": raise SystemExit(main())
