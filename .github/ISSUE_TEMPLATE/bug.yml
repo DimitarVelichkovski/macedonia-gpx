@@ -1,0 +1,21 @@
+name: Bug
+description: Record a bug without credentials or private trail data.
+body:
+  - type: textarea
+    id: section0
+    attributes:
+      label: "Environment, SHA, steps, expected and actual behavior"
+    validations:
+      required: true
+  - type: textarea
+    id: section1
+    attributes:
+      label: "Scope, exclusions and dependencies"
+    validations:
+      required: true
+  - type: textarea
+    id: section2
+    attributes:
+      label: "Acceptance criteria and verification"
+    validations:
+      required: true
