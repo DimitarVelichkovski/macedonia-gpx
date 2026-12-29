@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 from pathlib import Path
 import sys
@@ -79,3 +80,13 @@ class PilotTests(unittest.TestCase):
             pilot.read(self.root / f"trails/{slug}/metadata.json"),
             {"status": "needs_review", "name": "Initial"},
         )
+        self.assertEqual(len(result["fields"]["duplicates"].splitlines()), 9)
+        with patch("route_overlap.compare", side_effect=AssertionError("recomputed")):
+            cached = pilot.regenerate(slug, "duplicates", self.root)
+        self.assertEqual(cached, result)
+        accepted = hashlib.sha256((pilot.STORE / "_pilot.json").read_bytes()).hexdigest()
+        pilot.save(pilot.STORE / "_accepted.json", {"accepted": True, "pilot_sha256": accepted})
+        pilot.run(self.root, True)
+        self.assertEqual(pilot.read(pilot.STORE / "_batch-report.json")["counts"], 11)
+        expanded = pilot.load_result(slug, self.root)
+        self.assertEqual(len(expanded["fields"]["duplicates"].splitlines()), 10)
