@@ -360,21 +360,46 @@ def estimate_ascent_descent(
     loss = 0.0
 
     for segment in segments:
-        for a, b in zip(segment, segment[1:]):
-            if a[2] is None or b[2] is None:
+        baseline = None
+        for _, _, elevation in segment:
+            if elevation is None or baseline is None:
+                baseline = elevation
                 continue
-            delta = b[2] - a[2]
-            if delta >= elevation_noise_threshold_m:
-                gain += delta
-            elif delta <= -elevation_noise_threshold_m:
-                loss -= delta
+            delta = elevation - baseline
+            if abs(delta) >= elevation_noise_threshold_m:
+                gain += max(0, delta)
+                loss += max(0, -delta)
+                baseline = elevation
 
     return gain, loss
 
 
-def estimate_duration_hours(distance_km: float, ascent_m: float) -> float:
-    """Naismith-style baseline estimate, before terrain/weather adjustments."""
-    return distance_km / 5.0 + ascent_m / 600.0
+def estimate_duration_hours(distance_km: float, ascent_m: float, descent_m: float = 0) -> float:
+    """Planning heuristic. Add descent time and a penalty above 15% mean absolute grade."""
+    vertical = ascent_m + descent_m
+    steep = max(0, vertical - 150 * distance_km)
+    return distance_km / 5 + ascent_m / 600 + descent_m / 1200 + steep / 1200
+
+
+def route_shape(segments, length, gap):
+    """Compare opposing positions at equal travel distances, independent of sampling rate."""
+    if gap >= 200 or gap > length * 0.25:
+        return "point_to_point"
+    if len(segments) != 1 or not length:
+        return "unknown"
+    samples = []
+    travelled = 0
+    for a, b in zip(segments[0], segments[0][1:]):
+        step = distance(a, b)
+        while step and len(samples) < 41 and length * len(samples) / 40 <= travelled + step:
+            ratio = (length * len(samples) / 40 - travelled) / step
+            samples.append(tuple(a[i] + ratio * (b[i] - a[i]) for i in (0, 1)) + (None,))
+        travelled += step
+    if len(samples) == 40:
+        samples.append(segments[0][-1])
+    tolerance = min(50, length * 0.05)
+    matches = sum(distance(samples[i], samples[-1-i]) <= tolerance for i in range(1, 20))
+    return "out_and_back" if matches >= 15 else "loop"
 
 
 def estimate_physical_difficulty(
@@ -398,6 +423,11 @@ def analyze_tracks(tracks: list[Track]) -> dict[str, Any]:
     if len(points) < 2:
         raise ValueError("GPX needs at least two track points")
 
+    if any(not (-90 <= lat <= 90 and -180 <= lon <= 180)
+           or (elevation is not None and not math.isfinite(elevation))
+           for lat, lon, elevation in points):
+        raise ValueError("Invalid track coordinates or elevation")
+
     total_distance_m = sum(
         distance(a, b)
         for segment in segments
@@ -408,7 +438,7 @@ def analyze_tracks(tracks: list[Track]) -> dict[str, Any]:
     ascent_m, descent_m = estimate_ascent_descent(segments)
     finish_gap_m = distance(points[0], points[-1])
     distance_km = total_distance_m / 1000.0
-    duration_hours = estimate_duration_hours(distance_km, ascent_m)
+    duration_hours = estimate_duration_hours(distance_km, ascent_m, descent_m)
     midpoint = representative_point(points)
 
     warnings: list[str] = []
@@ -441,6 +471,8 @@ def analyze_tracks(tracks: list[Track]) -> dict[str, Any]:
         "elevation_min_m": round(min(elevations)) if elevations else None,
         "elevation_max_m": round(max(elevations)) if elevations else None,
         "average_ascent_grade_percent": round(average_grade_percent, 1),
+        "mean_absolute_grade_percent": round(100 * (ascent_m + descent_m) / total_distance_m, 1)
+        if total_distance_m and len(elevations) == len(points) else None,
         "estimated_duration_hours": round(duration_hours, 1),
         "estimated_duration_range_hours": {
             "min": round(max(0.5, duration_hours * 0.9), 1),
@@ -455,9 +487,7 @@ def analyze_tracks(tracks: list[Track]) -> dict[str, Any]:
         "midpoint": {"lat": midpoint[0], "lon": midpoint[1]},
         "finish": {"lat": points[-1][0], "lon": points[-1][1]},
         "finish_gap_m": round(finish_gap_m),
-        "route_type_suggestion": (
-            "loop" if finish_gap_m < 200 else "point_to_point"
-        ),
+        "route_type_suggestion": route_shape(segments, total_distance_m, finish_gap_m),
         "warnings": warnings,
     }
 

@@ -24,7 +24,7 @@ def read(path):
 
 def save(path, value):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
         json.dump(value, tmp, ensure_ascii=False, indent=2, allow_nan=False)
     os.replace(tmp.name, path)
 
@@ -214,12 +214,13 @@ def regenerate(slug, field, data=DATA):
     return previous
 
 
-def run(data, full=False):
-    from draft_routes import Index
+def input_key(folder, version):
+    names = ("metadata.json", "generated.json", "original-draft.json", "research-evidence.json")
+    return version + digest(folder / name for name in names if (folder / name).is_file())
 
-    data = data.resolve()
-    manifest = STORE / "_pilot.json"
-    version = (
+
+def pilot_version(data):
+    return (
         digest(
             [
                 data / "cache/geo-index.json",
@@ -238,6 +239,12 @@ def run(data, full=False):
         if (data / "cache/geo-index.json").exists()
         else None
     )
+
+
+def run(data, full=False):
+    data = data.resolve()
+    manifest = STORE / "_pilot.json"
+    version = pilot_version(data)
     if full:
         approval = STORE / "_accepted.json"
         if not manifest.is_file() or not approval.is_file():
@@ -245,13 +252,15 @@ def run(data, full=False):
         decision = read(approval)
         pilot = read(manifest)
         if (
-            pilot.get("version") != version
+            not version
+            or pilot.get("version") != version
             or pilot["root"] != str(data)
             or len(pilot["sample"]) != 10
             or decision.get("accepted") is not True
             or decision.get("pilot_sha256") != hashlib.sha256(manifest.read_bytes()).hexdigest()
             or any(
-                not load_result(slug, data) or digest([STORE / (slug + ".json")]) != expected
+                (load_result(slug, data) or {}).get("cache_key") != input_key(folder_for(data, slug), version)
+                or digest([STORE / (slug + ".json")]) != expected
                 for slug, expected in pilot["sample"].items()
             )
         ):
@@ -267,6 +276,8 @@ def run(data, full=False):
         raise ValueError("No pending drafts")
     if not full:
         folders = choose(data, folders)
+    from draft_routes import Index
+
     comparisons = compare_set(folders)
     index = None
     records = {}
@@ -276,19 +287,7 @@ def run(data, full=False):
         slug = folder.name
         path = STORE / (slug + ".json")
         previous = load_result(slug, data)
-        key = version + digest(
-            p
-            for p in (
-                folder / name
-                for name in (
-                    "metadata.json",
-                    "generated.json",
-                    "original-draft.json",
-                    "research-evidence.json",
-                )
-            )
-            if p.is_file()
-        )
+        key = input_key(folder, version)
         if not previous or previous.get("cache_key") != key:
             index = index or Index(data)
             result = compute(folder, index, previous)

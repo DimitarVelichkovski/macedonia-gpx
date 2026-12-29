@@ -52,3 +52,4 @@ review-server*.log
 /public/trails/*
 /release-data/catalog.json
 /data/originals/
+/data/review-backups/

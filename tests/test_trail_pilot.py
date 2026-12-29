@@ -19,6 +19,38 @@ class PilotTests(unittest.TestCase):
         store.start()
         self.addCleanup(store.stop)
 
+    def test_no_implicit_batch_on_missing_acceptance(self):
+        with self.assertRaisesRegex(ValueError, "acceptance"):
+            pilot.run(self.root, True)
+
+    def test_changed_inputs_or_results_reject_exact_manifest_before_batch(self):
+        pilot.save(self.root / "cache/geo-index.json", [])
+        version = pilot.pilot_version(self.root)
+        sample = {}
+        for index in range(10):
+            slug = f"sample-{index}"
+            folder = self.root / "trails" / slug
+            pilot.save(folder / "metadata.json", {"status": "needs_review"})
+            pilot.save(folder / "route.geojson", {})
+            (folder / "route.gpx").write_text("fixture")
+            result = pilot.STORE / (slug + ".json")
+            pilot.save(result, {"identity": pilot.identity(folder),
+                                "cache_key": pilot.input_key(folder, version)})
+            sample[slug] = pilot.digest([result])
+        manifest = pilot.STORE / "_pilot.json"
+        pilot.save(manifest, {"version": version, "root": str(self.root), "sample": sample})
+        pilot.save(pilot.STORE / "_accepted.json", {
+            "accepted": True, "pilot_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()
+        })
+        for path in (folder / "metadata.json", folder / "route.gpx", result, manifest):
+            with self.subTest(path=path.name):
+                original = path.read_bytes()
+                path.write_bytes(original + b" ")
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    pilot.run(self.root, True)
+                path.write_bytes(original)
+                self.assertFalse((pilot.STORE / "_batch-report.json").exists())
+
     def test_path_and_fingerprint(self):
         with self.assertRaises(ValueError):
             pilot.load_result("../bad", self.root)
@@ -67,7 +99,7 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(len(manifest["sample"]), 10)
         slug = next(iter(manifest["sample"]))
         result = pilot.load_result(slug, self.root)
-        self.assertEqual(result["fields"]["physical_difficulty"], "moderate")
+        self.assertEqual(result["fields"]["physical_difficulty"], "easy")
         self.assertNotIn("technical_difficulty", result["fields"])
         self.assertEqual(result["fields"]["winter_conditions"], "Ice")
         self.assertGreaterEqual(len(result["fields"]["description"].split()), 100)
@@ -86,6 +118,12 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(cached, result)
         accepted = hashlib.sha256((pilot.STORE / "_pilot.json").read_bytes()).hexdigest()
         pilot.save(pilot.STORE / "_accepted.json", {"accepted": True, "pilot_sha256": accepted})
+        meta = self.root / f"trails/{slug}/metadata.json"
+        before = meta.read_bytes()
+        pilot.save(meta, {"status": "needs_review", "name": "Changed"})
+        with self.assertRaisesRegex(ValueError, "stale"):
+            pilot.run(self.root, True)
+        meta.write_bytes(before)
         pilot.run(self.root, True)
         self.assertEqual(pilot.read(pilot.STORE / "_batch-report.json")["counts"], 11)
         expanded = pilot.load_result(slug, self.root)

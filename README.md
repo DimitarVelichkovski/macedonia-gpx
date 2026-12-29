@@ -25,7 +25,7 @@ file to `dist/`. Preview rebuilds and serves the public catalog at
 | Command | Result |
 | --- | --- |
 | `bash scripts/linux.sh check` | Check package versions, manifest, GPX hashes, coordinates, segments and distances with Python alone. |
-| `bash scripts/linux.sh import` | Import GPX files from `data/incoming/` offline and rebuild the private catalog. A file or folder argument is optional. |
+| `bash scripts/linux.sh import` | Import GPX files from `data/incoming/` offline for private review. A file or folder argument is optional. |
 | `bash scripts/linux.sh fetch ~/Downloads/trail-queue.json` | Fetch only the direct links you selected, cache valid GPX files and create private drafts with source pages. |
 | `bash scripts/linux.sh review` | Open the local review desk at <http://127.0.0.1:8765/>. A new clone starts with an empty private library. |
 | `bash scripts/linux.sh snapshot` | Merge locally approved trails into `release-data/`. Inspect the Git diff before committing. |
@@ -69,8 +69,8 @@ current main commit and a new tag. It never overwrites an existing release.
 For a future version, use `npm version minor --no-git-tag-version` (or `patch`),
 refresh the snapshot from approved local data or update just the manifest
 version for a code-only change, then rerun the checks and review the diff.
-To preview private drafts after importing, use `python3 scripts/build_catalog.py`
-followed by `npm run dev -- --hostname 127.0.0.1` in a separate terminal.
+Preview private drafts in the [private review desk](docs/PRIVATE_REVIEW.md).
+Catalog generation requires a validated public snapshot.
 
 ## Windows release preparation
 
@@ -92,14 +92,10 @@ GitHub Actions builds the committed snapshot in a clean checkout.
 PowerShell -ExecutionPolicy Bypass -File scripts/import.ps1 --offline
 ```
 
-The command is safe to rerun: already imported source files are skipped, existing curated metadata is preserved, and `data/catalog.json` plus public route assets are regenerated. Omit `--offline` to add cached OpenStreetMap, Nominatim and Wikipedia candidates.
-
-Refresh public-data suggestions for already imported review drafts:
-
-```powershell
-.\.python\python.exe scripts\enrich_trails.py
-.\.python\python.exe scripts\build_catalog.py
-```
+Existing imports are skipped. Open the private desk to see new drafts.
+For suggestions on existing records, follow the [offline pilot](docs/TRAIL_PILOT.md).
+Full enrichment requires explicit acceptance of the exact sample. The legacy
+in-place network refresh is disabled to protect edits and route privacy.
 
 For a single file containing several internal tracks, use the lower-level importer:
 
@@ -134,9 +130,8 @@ Double-click `Start Trail Review.cmd`, or run:
 ```
 
 The private review desk opens at `http://127.0.0.1:8765/`. Enter the temporary
-password shown in its terminal and stop it with Ctrl+C. Only the local route
-appears by default. Loading map tiles sends the viewed area to OpenStreetMap
-until you change trails. Use **Add a new trail** to import and **Archive locally**
+password shown in its terminal and stop it with Ctrl+C. The route map and elevation profile stay offline.
+See [private access and recovery](docs/PRIVATE_REVIEW.md) for owner-only HTTPS. Use **Add a new trail** to import and **Archive locally**
 to hide an entry without deleting its GPX. Use the Archived filter to restore it.
 
 #### Field review for the [offline pilot](docs/TRAIL_PILOT.md)
@@ -200,7 +195,9 @@ The terminal workflow remains available if you prefer it:
 
 The editor accepts readable comma-separated hazards and seasons, and lets you
 replace source links with pages that actually describe the trail. Approval is
-blocked while required facts or publication rights are missing. Every save and
-approval automatically rebuilds `data/catalog.json`, so the local site refreshes.
+blocked while required facts, grade evidence or publication rights are missing.
+Record evidence in the browser desk. Terminal edits stay in the private library.
+Run `node --test tests/private_desk.mjs` alongside the Python suite to exercise
+the queue and profile using a simulated mobile viewport.
 
 See `data/README.md` and `data/trail.schema.json` for the review states and editable fields.

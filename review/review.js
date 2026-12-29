@@ -56,7 +56,7 @@ function renderMetrics() {
   const percent = total ? Math.round(reviewed / total * 100) : 0;
   $("#progress-label").textContent = `${percent}%`;
   $("#progress-bar").style.width = `${percent}%`;
-  $("#progress-copy").textContent = `${reviewed} reviewed · ${total - reviewed} remaining · ${archived} archived`;
+  $("#progress-copy").textContent = `${state.trails.length} total · ${reviewed} reviewed · ${total - reviewed} remaining · ${archived} archived`;
 }
 
 function applyFilters() {
@@ -105,6 +105,7 @@ function renderQueue() {
 async function refreshTrails() {
   const payload = await request("/api/trails");
   state.trails = payload.trails;
+  $("#open-add").hidden = !payload.allowImport;
   renderMetrics();
   applyFilters();
 }
@@ -121,13 +122,19 @@ async function selectTrail(slug, force = false) {
   try {
     const detail = await request(`/api/trails/${encodeURIComponent(slug)}`);
     state.currentSlug = slug;
+    try {
+      localStorage.setItem("review-position", slug);
+    } catch {
+      toast("Browser storage unavailable. Resume is disabled.", true);
+    }
     state.detail = detail;
     fillForm(detail);
     renderQueue();
     updateNavigation();
     setDirty(false);
+    if (matchMedia("(max-width: 760px)").matches) $(".workspace").scrollIntoView();
     await renderMap(slug);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!matchMedia("(max-width: 760px)").matches) window.scrollTo({ top: 0 });
   } catch (error) {
     toast(error.message, true);
   } finally {
@@ -178,6 +185,7 @@ async function fieldAction(action, field) {
     });
     state.detail = payload;
     renderResearch(payload);
+    renderApproval(payload.missing);
     toast(action === "regenerate" ? "Estimate refreshed. Saved values unchanged." : "Field review updated locally.");
   } catch (error) {
     toast(error.message, true);
@@ -259,7 +267,7 @@ function renderResearch(detail) {
     ...(pilot.notes || []),
     ...(pilot.evidence || []).map(item => `${item.label} · ${item.url}`),
   ].filter(Boolean).join("\n");
-  const gaps = ["source_url", "source_date", "license", "permission_evidence", "attribution"].filter(key => !present(metadata[key]));
+  const gaps = ["source_date", "license", "permission_evidence"].filter(key => !present(metadata[key]));
   $("#rights-gaps").textContent = gaps.length ? "Missing · " + gaps.map(key => key.replaceAll("_", " ")).join(", ") : "Check the saved permission and attribution before confirming rights.";
 }
 
@@ -291,6 +299,9 @@ function fillForm(detail) {
   $("#fact-distance").textContent = `${generated.distance_km ?? "—"} km`;
   $("#fact-ascent").textContent = generated.elevation_min_m == null ? "Pending" : `${generated.ascent_m} m`;
   $("#fact-duration").textContent = generated.estimated_duration_hours ? `~${generated.estimated_duration_hours} h` : "—";
+  $("#descent").textContent = generated.elevation_min_m == null ? "Pending" : generated.descent_m + " m";
+  $("#gradient").textContent = generated.mean_absolute_grade_percent == null ? "Pending" : generated.mean_absolute_grade_percent + "%";
+  $("#effort").textContent = (generated.physical_difficulty_suggestion || "—").replaceAll("_", " ");
   $("#fact-type").textContent = (generated.route_type_suggestion || "—").replaceAll("_", " ");
   renderApproval(detail.missing);
   const archived = metadata.status === "archived";
@@ -409,6 +420,8 @@ async function approveTrail() {
   document.body.inert = true;
   try {
     const slug = state.currentSlug;
+    const position = state.visible.findIndex(t => t.slug === slug);
+    const following = state.visible.slice(position + 1).find(t => t.status === "needs_review");
     if (["published", "verified"].includes(state.detail?.metadata.status)) {
       if (state.dirty) return toast("Save edits first to remove approval.", true);
       await request(`/api/trails/${encodeURIComponent(slug)}/restore`, { method: "POST", body: JSON.stringify({ revision: state.detail.revision }) });
@@ -426,7 +439,8 @@ async function approveTrail() {
     await request(`/api/trails/${encodeURIComponent(slug)}/approve`, { method: "POST", body: JSON.stringify({ revision: saved.revision }) });
     toast("Approved locally. No files published.");
     await refreshTrails();
-    const next = state.visible.find((trail) => trail.status === "needs_review");
+    const next = state.visible.find(t => t.slug === following?.slug && t.status === "needs_review")
+      || state.visible.find(t => t.status === "needs_review");
     if (next) await selectTrail(next.slug, true);
     else await selectTrail(state.currentSlug, true);
   } catch (error) {
@@ -498,8 +512,8 @@ async function importTrail(event) {
 
 function updateNavigation() {
   const index = state.visible.findIndex((trail) => trail.slug === state.currentSlug);
-  const fullIndex = state.trails.findIndex((trail) => trail.slug === state.currentSlug);
-  $("#position").textContent = `${fullIndex + 1} OF ${state.trails.length}`;
+
+  $("#position").textContent = `${index < 0 ? "—" : index + 1} OF ${state.visible.length} MATCHES`;
   $("#previous").disabled = index <= 0;
   $("#next").disabled = index < 0 || index >= state.visible.length - 1;
 }
@@ -511,42 +525,60 @@ function move(direction) {
 }
 
 async function renderMap(slug) {
+  $("#profile").hidden = true;
+  $("#profile-range").textContent = "";
   if (!state.map) {
     $("#map").replaceChildren();
-    state.map = L.map("map", { zoomControl: true, scrollWheelZoom: false });
+    state.map = L.map("map", { zoomControl: true, scrollWheelZoom: false, maxZoom: 18 });
   }
   if (state.routeLayer) state.map.removeLayer(state.routeLayer);
-  if (state.tiles) {
-    state.tiles.remove();
-    state.tiles = null;
-    $("#online-map").disabled = false;
-    $("#map").classList.remove("route-only");
-  }
   const response = await deskFetch(`/routes/${encodeURIComponent(slug)}.geojson`);
   if (!response.ok) throw new Error("Could not load GPX geometry.");
   const geojson = await response.json();
   if (state.currentSlug !== slug) return;
+  drawProfile(geojson.geometry);
   state.routeLayer = L.geoJSON(geojson, { style: { color: "#dfff51", weight: 5, opacity: 1 } }).addTo(state.map);
   state.map.fitBounds(state.routeLayer.getBounds(), { padding: [25, 25] });
   setTimeout(() => state.map.invalidateSize(), 0);
 }
 
-$("#online-map").addEventListener("click", () => {
-  if (state.map && !state.tiles) {
-    $("#online-map").disabled = true;
-    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 17,
-      referrerPolicy: "strict-origin-when-cross-origin",
-      attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>',
-    });
-    state.tiles = tiles;
-    tiles.once("tileerror", () => {
-      tiles.remove();
-      $("#map").classList.add("route-only");
-    });
-    tiles.addTo(state.map);
+function drawProfile(geometry) {
+  const canvas = $("#profile");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const lines = geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates;
+  let low = Infinity, high = -Infinity, distance = 0, gaps = false;
+  const points = [];
+  for (const line of lines) {
+    let previous;
+    for (const point of line) {
+      if (previous) distance += L.latLng(point[1], point[0]).distanceTo([previous[1], previous[0]]);
+      const z = point[2];
+      if (Number.isFinite(z)) {
+        low = Math.min(low, z);
+        high = Math.max(high, z);
+        points.push([distance, z, Number.isFinite(previous?.[2])]);
+      } else gaps = true;
+      previous = point;
+    }
   }
-});
+  const available = distance > 0 && high > low;
+  canvas.hidden = !available;
+  $("#profile-range").textContent = available
+    ? `Elevation ${Math.round(low)}–${Math.round(high)} m over ${(distance / 1000).toFixed(2)} km${gaps ? " · incomplete" : ""}`
+    : "No reliable elevation profile";
+  if (!available) return;
+  ctx.beginPath();
+  for (const [metres, z, connected] of points) {
+    const x = metres / distance * canvas.width;
+    const y = 5 + (high - z) / (high - low) * (canvas.height - 10);
+    if (connected) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  ctx.strokeStyle = "#dfff51";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
 
 form.addEventListener("input", (event) => {
   setDirty(true);
@@ -592,13 +624,19 @@ $("#sign-in").addEventListener("submit", async event => {
     if ($("#password").value) authorization = "Basic " + btoa("admin:" + $("#password").value.trim());
     $("#password").value = "";
     await refreshTrails();
-    if (state.trails.some(trail => trail.pilot)) {
-      $("#status-filter").value = "pilot";
-      applyFilters();
+    let savedSlug;
+    try {
+      savedSlug = localStorage.getItem("review-position");
+    } catch {
+      savedSlug = null;
     }
+    const resume = state.trails.find(t => t.slug === savedSlug);
+    $("#status-filter").value = resume?.status || "needs_review";
+    applyFilters();
     sessionStorage.setItem("desk", authorization);
     document.body.classList.remove("locked");
-    const first = state.visible[0] || state.trails[0];
+    if (state.dirty) return; // Reauthentication must preserve edits after a service restart.
+    const first = resume || state.visible[0] || state.trails[0];
     if (first) await selectTrail(first.slug, true);
   } catch (error) {
     $("#login-error").textContent = error.message;

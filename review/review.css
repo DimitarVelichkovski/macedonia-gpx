@@ -28,3 +28,17 @@ body.locked > :not(#login), body:not(.locked) #login { display:none }
 .field-review .button { margin:4px 6px 4px 0; padding:7px; letter-spacing:normal }
 .field-review summary, .research summary { cursor:pointer; color:var(--acid) }
 .field-review p, #research-notes { white-space:pre-line; max-height:240px; overflow:auto }
+.route-view, .route-facts > div, .workspace-header > div { min-width:0; overflow-wrap:anywhere }
+#profile { width:100%; margin-top:12px; background:var(--panel) }
+#profile-range { color:var(--muted) }
+[hidden] { display:none !important }
+@media(max-width:760px) {
+  .sidebar { height: min(560px, 85vh); min-height:450px }
+  .workspace { padding-bottom:calc(205px + env(safe-area-inset-bottom)) }
+  .action-bar { padding-bottom:calc(12px + env(safe-area-inset-bottom)) }
+  .action-bar small { display:none }
+  .header-actions { flex-wrap:wrap }
+  .button { min-height:44px; white-space:normal }
+  body input, body textarea, body select, .field-review :is(input, textarea, select) { font-size:16px }
+  .overview, .field-grid.three { grid-template-columns:minmax(0,1fr) }
+}

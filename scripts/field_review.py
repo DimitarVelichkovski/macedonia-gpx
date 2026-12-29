@@ -6,7 +6,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from trail_pilot import FIELDS as PILOT_FIELDS, digest as file_digest
+from trail_pilot import FIELDS as PILOT_FIELDS, digest as file_digest, save
 
 FIELDS = sorted(PILOT_FIELDS)
 
@@ -40,10 +40,7 @@ def reviews(folder: Path, metadata: dict) -> dict:
 
 
 def save_reviews(folder: Path, records: dict) -> None:
-    path = folder / "field-review.json"
-    pending = path.with_suffix(".tmp")
-    pending.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    pending.replace(path)
+    save(folder / "field-review.json", records)
 
 
 def review_field(folder: Path, metadata: dict, pilot: dict, action: str, field: str, evidence: str) -> None:
