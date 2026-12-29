@@ -1,0 +1,4 @@
+# Pull request checks
+The active main ruleset requires GitHub Actions context `check` from Check and package trails. It requires PRs and resolved threads with zero mandatory reviews. Confirm on the PR head before acceptance. Run 52359310667 passed on PR #1. Its artifact action and the Pages actions in run 52360193755 produced Node 20 warnings. Check the replacement actions for warnings on the next applicable run. Do not deploy to test them.
+
+PR builds have contents read only and no persisted checkout credentials. Setup installs locked packages, runs Python tests and lint, and verifies the /macedonia-gpx export. The second build unsets GITHUB_ACTIONS only for the release process to exercise root hosting. Both check GPX links and bytes. PRs cannot run the write job. Manual packaging on main retains its version and SHA gates.
