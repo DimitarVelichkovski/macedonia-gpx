@@ -1,0 +1,21 @@
+name: Story
+description: Record a story without credentials or private trail data.
+body:
+  - type: textarea
+    id: section0
+    attributes:
+      label: "User, need and value"
+    validations:
+      required: true
+  - type: textarea
+    id: section1
+    attributes:
+      label: "Scope, exclusions and dependencies"
+    validations:
+      required: true
+  - type: textarea
+    id: section2
+    attributes:
+      label: "Acceptance criteria and verification"
+    validations:
+      required: true
