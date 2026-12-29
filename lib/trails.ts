@@ -8,6 +8,7 @@ export type Trail = {
   sources: { label: string; url: string }[]; distance_km: number; ascent_m: number; descent_m: number;
   elevation_min_m: number | null; elevation_max_m: number | null; finish_gap_m: number;
   route_type_suggestion: string; estimated_duration_hours?: number | null; elevationPending: boolean;
+  verified_on?: string | null;
   map_preview_path: string;
 };
 
