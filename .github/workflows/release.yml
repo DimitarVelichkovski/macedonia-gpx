@@ -32,6 +32,9 @@ jobs:
         with:
           python-version: "3.13"
       - run: bash scripts/linux.sh setup
+      - name: Verify a second export at the preview root
+        if: github.event_name == 'pull_request'
+        run: env -u GITHUB_ACTIONS python3 scripts/release.py
       - id: version
         run: echo "tag=v$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
       - name: Require main and the exact version for publication
@@ -42,7 +45,7 @@ jobs:
         run: |
           test "$GITHUB_REF" = refs/heads/main
           test "$REQUESTED" = "$EXPECTED"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: trail-package
           path: |
@@ -63,7 +66,7 @@ jobs:
       contents: write
     concurrency: publish-macedonia-trails
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: trail-package
       - name: Verify archive and publish a new release

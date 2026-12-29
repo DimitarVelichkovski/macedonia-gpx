@@ -1,18 +1,21 @@
 name: Deploy GitHub Pages
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: "Full main commit SHA explicitly authorized for production"
+        required: true
+        type: string
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.approved_sha == github.sha
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -29,11 +32,9 @@ jobs:
       - name: Test and verify the public export
         run: bash scripts/linux.sh setup
       - uses: actions/configure-pages@v6
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: out
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
