@@ -6,8 +6,6 @@ $python = if (Test-Path $localPython) { $localPython } else { (Get-Command pytho
 Push-Location $repo
 try {
   & $python scripts\import_trails.py @args
-  if ($LASTEXITCODE -notin @(0, 1)) { exit $LASTEXITCODE }
-  & $python scripts\build_catalog.py
   exit $LASTEXITCODE
 } finally {
   Pop-Location

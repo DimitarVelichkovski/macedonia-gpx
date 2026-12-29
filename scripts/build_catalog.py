@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the website catalog and public route assets from data/trails."""
+"""Build the website catalog and public route assets from a validated release snapshot."""
 from __future__ import annotations
 import argparse, hashlib, json, shutil
 from pathlib import Path
@@ -80,6 +80,11 @@ def overview_lines(geometry: dict) -> list:
 
 def main() -> int:
     parser=argparse.ArgumentParser(); parser.add_argument("--trails",type=Path,default=Path("data/trails")); parser.add_argument("--output",type=Path,default=Path("data/catalog.json")); parser.add_argument("--public",type=Path,default=Path("public/trails")); parser.add_argument("--published-only",action="store_true"); parser.add_argument("--clean-public",action="store_true"); args=parser.parse_args()
+    from release import check_snapshot
+    manifest = args.trails.parent / "manifest.json"
+    if not args.published_only or not manifest.is_file():
+        parser.error("Use a validated release snapshot with --published-only")
+    check_snapshot(args.trails.parent, json.loads(manifest.read_text())["version"], trails=args.trails)
     if args.clean_public and args.public.exists():
         for pattern in ("*.gpx", "*.geojson"):
             for stale in args.public.glob(pattern):
@@ -111,8 +116,14 @@ def main() -> int:
         for source_name,suffix in (("route.geojson","geojson"),("route.gpx","gpx")):
             source=folder/source_name
             if source.exists(): shutil.copy2(source,args.public/f"{metadata['slug']}.{suffix}")
-    (args.public / "overview.json").write_text(
-        json.dumps(overview, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    args.output.parent.mkdir(parents=True,exist_ok=True); args.output.write_text(json.dumps(catalog,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    write_catalog(args.output, args.public, catalog, overview)
     print(f"Catalog: {len(catalog)} trails -> {args.output}"); return 0
+
+
+def write_catalog(output: Path, public: Path, catalog: list, overview: list) -> None:
+    (public / "overview.json").write_text(
+        json.dumps(overview, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
 if __name__=="__main__": raise SystemExit(main())

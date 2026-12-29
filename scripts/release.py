@@ -22,6 +22,28 @@ def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def validate_geometry(folder, tracks):
+    slug = folder.name
+    segments = flatten_segments(tracks)
+    feature = read_json(folder / "route.geojson")
+    geometry = feature["geometry"]
+    if feature.get("type") != "Feature" or geometry["type"] not in ("LineString", "MultiLineString"):
+        raise ValueError(f"{slug}: expected a line feature")
+    coords = geometry["coordinates"]
+    lines = [coords] if geometry["type"] == "LineString" else coords
+    if len(lines) != len(segments):
+        raise ValueError(f"{slug}: segment count differs between GPX and map")
+    for segment, line in zip(segments, lines):
+        if len(segment) < 2 or len(segment) != len(line):
+            raise ValueError(f"{slug}: missing or mismatched track points")
+        for (lat, lon, _), point in zip(segment, line):
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise ValueError(f"{slug}: invalid latitude or longitude")
+            if len(point) < 2 or not all(math.isclose(a, b, abs_tol=1e-7, rel_tol=0)
+                                        for a, b in zip((lon, lat), point)):
+                raise ValueError(f"{slug}: GPX and map coordinates differ")
+
+
 def validate_route(folder: Path) -> dict:
     slug = folder.name
     if not SLUG.fullmatch(slug) or folder.is_symlink() or not folder.is_dir():
@@ -41,24 +63,7 @@ def validate_route(folder: Path) -> dict:
 
     gpx = folder / "route.gpx"
     tracks = parse_gpx(gpx).tracks
-    segments = flatten_segments(tracks)
-    feature = read_json(folder / "route.geojson")
-    geometry = feature["geometry"]
-    if feature.get("type") != "Feature" or geometry["type"] not in ("LineString", "MultiLineString"):
-        raise ValueError(f"{slug}: expected a line feature")
-    coords = geometry["coordinates"]
-    lines = [coords] if geometry["type"] == "LineString" else coords
-    if len(lines) != len(segments):
-        raise ValueError(f"{slug}: segment count differs between GPX and map")
-    for segment, line in zip(segments, lines):
-        if len(segment) < 2 or len(segment) != len(line):
-            raise ValueError(f"{slug}: missing or mismatched track points")
-        for (lat, lon, _), point in zip(segment, line):
-            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                raise ValueError(f"{slug}: invalid latitude or longitude")
-            if len(point) < 2 or not all(math.isclose(a, b, abs_tol=1e-7, rel_tol=0)
-                                        for a, b in zip((lon, lat), point)):
-                raise ValueError(f"{slug}: GPX and map coordinates differ")
+    validate_geometry(folder, tracks)
     stats = analyze_tracks(tracks)
     if any(generated[key] != stats[key] for key in ("point_count", "distance_km")):
         raise ValueError(f"{slug}: GPX measurements disagree with generated data")

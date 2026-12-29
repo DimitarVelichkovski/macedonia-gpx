@@ -14,12 +14,13 @@ from xml.etree import ElementTree
 from import_trails import slugify
 
 from release import REQUIRED_FILES, ROOT, SLUG, check_snapshot, make_manifest, read_json
-from review_gui import missing_fields, slugify as desk_slug
+from field_review import reviews
+from review_gui import grade_checks, route_stats, missing_fields, slugify as desk_slug
 
 PUBLIC_GENERATED_FIELDS = (
     "point_count", "track_count", "segment_count", "distance_km", "ascent_m",
     "descent_m", "elevation_min_m", "elevation_max_m",
-    "average_ascent_grade_percent", "estimated_duration_hours",
+    "mean_absolute_grade_percent", "average_ascent_grade_percent", "estimated_duration_hours",
     "estimated_duration_range_hours", "physical_difficulty_suggestion", "start",
     "midpoint", "finish", "finish_gap_m", "route_type_suggestion", "warnings",
 )
@@ -119,7 +120,9 @@ def snapshot(trails: Path, release: Path, version: str, replace: bool = False) -
         missing = missing_fields(metadata)
         if missing:
             raise ValueError(f"{folder.name}: missing {', '.join(missing)}")
-        approved.append((folder, metadata, read_json(folder / "generated.json")))
+        generated = read_json(folder / "generated.json")
+        generated.update(route_stats(folder))
+        approved.append((folder, metadata, generated))
 
     if not approved:
         raise ValueError("No approved local trails. The existing release is unchanged.")
@@ -147,6 +150,12 @@ def snapshot(trails: Path, release: Path, version: str, replace: bool = False) -
             check_private_name(folder, destination, metadata, generated)
 
         manifest = make_manifest(staging, version)
+        for folder, metadata, _ in approved:
+            if (folder / "field-review.json").is_symlink():
+                raise ValueError("Unsafe evidence file")
+            missing = grade_checks(reviews(folder, metadata))
+            if missing:
+                raise ValueError(f"{folder.name}: missing {', '.join(missing)}")
         staged_manifest = Path(work) / "manifest.json"
         staged_manifest.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

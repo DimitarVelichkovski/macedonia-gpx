@@ -18,6 +18,9 @@ class ReviewTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.trails = Path(tmp.name) / "trails"
+        store = patch.object(trail_pilot, "STORE", Path(tmp.name) / "pilot")
+        store.start()
+        self.addCleanup(store.stop)
         self.folder = self.trails / "sample"
         self.folder.mkdir(parents=True)
         self.meta = self.folder / "metadata.json"

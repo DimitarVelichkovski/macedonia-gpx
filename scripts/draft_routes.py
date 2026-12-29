@@ -8,7 +8,7 @@ from pathlib import Path
 from shapely import force_2d, Point, LineString, STRtree
 from shapely.geometry import shape
 from shapely.affinity import scale
-from import_trails import estimate_physical_difficulty
+from import_trails import analyze_tracks, estimate_physical_difficulty
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -101,7 +101,12 @@ class Index:
 
 def draft(folder, index, original):
     g = read(folder / "generated.json")
-    geom = shape(read(folder / "route.geojson")["geometry"])
+    geometry = read(folder / "route.geojson")["geometry"]
+    geom = shape(geometry)
+    coords = geometry["coordinates"]
+    parts = [coords] if geometry["type"] == "LineString" else coords
+    segments = [[(p[1], p[0], p[2] if len(p) > 2 else None) for p in part] for part in parts]
+    g.update(analyze_tracks([segments]))
     track = project(geom)
     lines = list(track.geoms) if track.geom_type == "MultiLineString" else [track]
     start, finish = Point(lines[0].coords[0]), Point(lines[-1].coords[-1])
@@ -173,7 +178,9 @@ def draft(folder, index, original):
             return row[1]
 
     a, b = endpoint(start), endpoint(finish)
-    loop = g.get("route_type_suggestion") == "loop"
+    route = {"loop": "possible loop", "out_and_back": "out-and-back route",
+             "point_to_point": "point-to-point route"}.get(g["route_type_suggestion"], "route")
+    loop = g["route_type_suggestion"] in ("loop", "out_and_back")
     mids = []
     for row in landmarks:
         pos = track.project(row[0], normalized=True)
@@ -249,12 +256,11 @@ def draft(folder, index, original):
         fields["physical_difficulty"] = estimate_physical_difficulty(distance, ascent, hours)
     if not fields.get("name") and a:
         if loop:
-            fields["name"] = f"{a} loop"
+            fields["name"] = f"{a} {route}"
     if mountain:
         sources["mountain"] = ["Private draft alias or park association", *sources.get("national_park", [])]
     if hours:
-        sources["physical_difficulty"] = ["GPX estimated walking duration"]
-    route = "possible loop" if loop else "point-to-point route"
+        sources["physical_difficulty"] = ["GPX walking time including ascent, descent and gradient"]
     place = " in the " + fields["region"] + " region" if fields.get("region") else ""
     text = f"This {distance:g} km {route}{place}"
     if a:
@@ -292,7 +298,9 @@ def draft(folder, index, original):
         )
     if "nearest_settlement" in fields:
         sentences.append(f"The nearest mapped settlement to the start is {fields['nearest_settlement']}.")
-    if loop:
+    if g["route_type_suggestion"] == "out_and_back":
+        sentences.append("Much of the return follows the outward track. Check the turnaround on the map.")
+    elif loop:
         sentences.append(
             f"The recorded endpoints are about {g['finish_gap_m']:.0f} metres apart. Check the connection before treating this as a continuous circuit."
         )
@@ -302,7 +310,7 @@ def draft(folder, index, original):
             f"The finish is approximately {gap/1000:.1f} km from the start in a straight line."
         )
     for sentence in (
-        "The route type is estimated from the recorded endpoints, so the line may include detours or retraced sections.",
+        "The route type is estimated from the endpoints and retracing, so the line may include detours or retraced sections.",
         "Mapped features near a GPS track may lie on a separate path or across a barrier.",
         "The recording does not establish whether the path is marked, open to walkers or passable in current conditions.",
         "Check the proposed start, finish and any connecting paths against a current local map before departure.",

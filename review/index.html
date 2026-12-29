@@ -44,17 +44,23 @@
   <main class="workspace">
     <header class="workspace-header">
       <div><p class="eyebrow">TRAIL <span id="position">—</span></p><h1 id="page-title">Select a trail</h1><p id="slug-label">—</p></div>
-      <div class="header-actions"><button id="previous" class="button secondary">← Previous</button><button id="next" class="button secondary">Next →</button></div>
+      <div class="header-actions"><button id="previous" class="button secondary">← Previous</button><button id="next" class="button secondary">Skip / Next →</button></div>
     </header>
 
     <section class="overview">
-      <div id="map" class="map"><span>Loading GPX map…</span></div>
+      <div class="route-view">
+        <div id="map" class="map"><span>Loading GPX map…</span></div>
+        <canvas id="profile" width="800" height="160" aria-label="Elevation by distance"></canvas>
+        <small id="profile-range"></small>
+      </div>
       <div class="route-facts">
         <div><span>Distance</span><strong id="fact-distance">—</strong></div>
         <div><span>Ascent</span><strong id="fact-ascent">—</strong></div>
         <div><span>Duration</span><strong id="fact-duration">—</strong></div>
         <div><span>Route type</span><strong id="fact-type">—</strong></div>
-        <button type="button" id="online-map" class="button secondary">Load online map · shares area with OpenStreetMap</button>
+        <div><span>Descent</span><strong id="descent">—</strong></div>
+        <div><span>Mean absolute grade</span><strong id="gradient">—</strong></div>
+        <div><span>Suggested effort</span><strong id="effort">—</strong></div>
         <div class="approval-card"><span>Approval checklist</span><strong id="approval-state">—</strong><ul id="missing-list"></ul></div>
       </div>
     </section>
@@ -72,7 +78,7 @@
       </section>
 
       <section class="form-section">
-        <div class="section-title"><span>02</span><div><h2>Difficulty</h2><p>Use walking time for effort. Verify the hardest snow-free terrain for SAC. Altitude and winter conditions alone do not determine the grade.</p></div></div>
+        <div class="section-title"><span>02</span><div><h2>Difficulty</h2><p>Check distance, ascent, descent and gradient before verifying effort. Verify the hardest snow-free terrain for SAC. Altitude and winter conditions alone do not determine the grade.</p></div></div>
         <div class="field-grid two">
           <label>Physical difficulty<select name="physical_difficulty"><option>easy</option><option>moderate</option><option>hard</option><option>very_hard</option><option>unknown</option></select></label>
           <label>Technical difficulty<select name="technical_difficulty"><option>T1</option><option>T2</option><option>T3</option><option>T4</option><option>T5</option><option>T6</option><option>unknown</option></select></label>
@@ -99,7 +105,7 @@
       </section>
 
       <section class="form-section">
-        <div class="section-title"><span>06</span><div><h2>Final review</h2><p>Notes stay in the catalog record. Rights confirmation is required before approval.</p></div></div>
+        <div class="section-title"><span>06</span><div><h2>Final review</h2><p>Record the dated permission and confirm redistribution. Supported entries include own work, author consent, CC0 and CC BY 4.0. Include any required credit in the public description or a source label.</p></div></div>
         <p class="research" id="rights-gaps"></p>
         <div class="field-grid three"><label>Private source URL<input name="source_url" type="url"></label><label>Source date (YYYY-MM-DD)<input name="source_date"></label><label>Licence<input name="license"></label></div>
         <div class="field-grid two"><label>Permission evidence (private)<textarea name="permission_evidence" rows="3"></textarea></label><label>Required attribution (private)<textarea name="attribution" rows="3"></textarea></label></div>

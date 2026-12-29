@@ -13,17 +13,8 @@ mkdir -p data/incoming data/trails
 
 case "$command_name" in
     review) exec python3 scripts/review_gui.py "$@" ;;
-    import|fetch)
-        # Rebuild the local index even after a partially successful batch.
-        result=0
-        if [[ "$command_name" == fetch ]]; then
-            python3 scripts/import_links.py "$@" || result=$?
-        else
-            python3 scripts/import_trails.py --offline "$@" || result=$?
-        fi
-        python3 scripts/build_catalog.py
-        exit "$result"
-        ;;
+    import) exec python3 scripts/import_trails.py --offline "$@" ;;
+    fetch) exec python3 scripts/import_links.py "$@" ;;
     snapshot) exec python3 scripts/prepare_release.py "$@" ;;
     check) exec python3 scripts/release.py --check ;;
     setup|preview|dev|release) ;;

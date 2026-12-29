@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
+
+from review_gui import backup, missing_fields, save_metadata, trail_folder, trail_payload
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,20 +48,6 @@ def find_record(slug: str) -> tuple[Path, dict, dict]:
         if record[1].get("slug") == slug:
             return record
     raise SystemExit(f"Unknown trail slug: {slug}\nRun: python scripts/review_catalog.py list")
-
-
-def missing_fields(metadata: dict) -> list[str]:
-    missing = []
-    for field in ("name", "region", "mountain", "description", "water", "access", "parking", "markings"):
-        if not str(metadata.get(field, "")).strip():
-            missing.append(field)
-    if metadata.get("physical_difficulty") == "unknown":
-        missing.append("physical difficulty")
-    if metadata.get("technical_difficulty") == "unknown":
-        missing.append("technical difficulty")
-    if not metadata.get("rights_confirmed"):
-        missing.append("publication rights")
-    return missing
 
 
 def list_trails(status: str) -> None:
@@ -168,19 +155,15 @@ def edit_sources(current: list[dict]) -> list[dict]:
 
 
 def save(folder: Path, metadata: dict) -> None:
-    (folder / "metadata.json").write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "build_catalog.py")],
-        cwd=ROOT,
-        check=True,
-    )
+    if trail_folder(folder.name) != folder:
+        raise ValueError("Unsafe trail folder")
+    backup(folder)
+    save_metadata(folder, metadata)
 
 
 def edit_trail(slug: str) -> None:
     folder, metadata, generated = find_record(slug)
+    original = dict(metadata)
     show(metadata, generated)
     print("Enter changes below. Press Enter to keep any existing value.\n")
     metadata["name"] = prompt("Public trail name", metadata.get("name", ""))
@@ -199,8 +182,12 @@ def edit_trail(slug: str) -> None:
     metadata["sources"] = edit_sources(metadata.get("sources") or [])
     if not metadata.get("rights_confirmed"):
         metadata["rights_confirmed"] = yes_no("Do you confirm that this GPX may be published?", False)
+    if original == metadata:
+        return
+    if metadata["status"] in ("published", "verified"):
+        metadata.update(status="needs_review", verified_on=None)
     save(folder, metadata)
-    print(f"\nSaved {metadata['name']} and rebuilt the local catalog.")
+    print("Saved private draft.")
     if yes_no("Approve and publish this trail now?", False):
         approve_trail(slug)
 
@@ -208,7 +195,9 @@ def edit_trail(slug: str) -> None:
 def approve_trail(slug: str) -> None:
     folder, metadata, generated = find_record(slug)
     show(metadata, generated)
-    missing = missing_fields(metadata)
+    if metadata["status"] != "needs_review":
+        raise SystemExit("Only drafts may be approved")
+    missing = trail_payload(slug)["missing"]
     if missing:
         raise SystemExit("Cannot approve yet. Complete: " + ", ".join(missing) + f"\nRun: python scripts/review_catalog.py edit {slug}")
     if not yes_no("Approve this trail for the public catalog?", False):
@@ -217,7 +206,7 @@ def approve_trail(slug: str) -> None:
     metadata["status"] = "published"
     metadata["verified_on"] = date.today().isoformat()
     save(folder, metadata)
-    print(f"Approved {metadata['name']} on {metadata['verified_on']}. The catalog has been rebuilt.")
+    print(f"Approved {metadata['name']} on {metadata['verified_on']}.")
 
 
 def main() -> int:

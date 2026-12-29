@@ -4,23 +4,28 @@ from __future__ import annotations
 
 import argparse
 import base64
-import secrets
-from functools import wraps
 import hashlib
 import json
 import mimetypes
+import re
+import secrets
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import webbrowser
-import re
-from datetime import date
+from datetime import date, datetime
+from functools import wraps
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import trail_pilot
+from release import validate_geometry
+from import_trails import analyze_tracks, parse_gpx
 from field_review import FIELDS, digest, review_field, reviews, route_digest, save_reviews
-from trail_pilot import STORE, load_result, regenerate
+from trail_pilot import load_result, regenerate
 
 ROOT = Path(__file__).resolve().parents[1]
 TRAILS = ROOT / "data" / "trails"
@@ -32,21 +37,35 @@ def authenticated(handler):
     @wraps(handler)
     def checked(self):
         host = f"127.0.0.1:{self.server.server_port}"
-        if self.headers.get("Host") != host:
+        remote = vars(self.server).get("serve_host")
+        expected = remote or host
+        origin = ("https://" if remote else "http://") + expected
+
+        def headers(name):
+            if hasattr(self.headers, "get_all"):
+                return self.headers.get_all(name, [])
+            return [self.headers[name]] if name in self.headers else []
+
+        if headers("Host") != [expected]:
             return self.send_error(403)
-        if self.command != "GET" and self.headers.get("Origin") != "http://" + host:
+        if remote and headers("Tailscale-User-Login") != [self.server.owner]:
+            return self.send_error(403)
+        if (self.command != "GET" or headers("Origin")) and headers("Origin") != [origin]:
             return self.send_error(403)
         if self.command == "GET" and urlparse(self.path).path in {
             "/", "/index.html", "/review.css", "/review.js", "/vendor/leaflet.css", "/vendor/leaflet.js"
         }:
             return handler(self)
         auth = self.headers.get("Authorization", "").encode("latin1")
-        if not secrets.compare_digest(auth, self.server.authorization):
+        if len(headers("Authorization")) != 1 or not secrets.compare_digest(auth, self.server.authorization):
             return self.send_json({"error": "Sign in with the current terminal password."}, 401)
         if self.command == "GET":
             return handler(self)
         with WRITE_LOCK:
-            return handler(self)
+            try:
+                return handler(self)
+            except OSError:
+                return self.send_json({"error": "Storage error. Check backups before retrying."}, 500)
     return checked
 
 
@@ -83,9 +102,15 @@ def load_trail(slug: str) -> tuple[Path, dict, dict]:
     if folder is None:
         raise KeyError(slug)
     metadata = json.loads((folder / "metadata.json").read_text(encoding="utf-8-sig"))
-    if metadata.get("slug") != slug:
+    if not isinstance(metadata, dict) or metadata.get("slug") != slug:
         raise KeyError(slug)
     generated = json.loads((folder / "generated.json").read_text(encoding="utf-8-sig"))
+    if not isinstance(metadata.get("sources") or [], list) or not all(
+        isinstance(item, dict) for item in metadata.get("sources") or []
+    ):
+        raise KeyError(slug)
+    if not isinstance(generated, dict):
+        raise KeyError(slug)
     return folder, metadata, generated
 
 
@@ -101,21 +126,92 @@ def visible_sources(sources: list[dict]) -> list[dict]:
 def missing_fields(metadata: dict) -> list[str]:
     missing = []
     for field in ("name", "region", "mountain", "description", "water", "access", "parking", "markings"):
-        if not str(metadata.get(field, "")).strip():
+        if not isinstance(metadata.get(field), str) or not metadata[field].strip():
             missing.append(field.replace("_", " "))
-    if metadata.get("physical_difficulty") in {None, "", "unknown"}:
+    if metadata.get("physical_difficulty") not in ("easy", "moderate", "hard", "very_hard"):
         missing.append("physical difficulty")
-    if metadata.get("technical_difficulty") in {None, "", "unknown"}:
+    if metadata.get("technical_difficulty") not in ("T1", "T2", "T3", "T4", "T5", "T6"):
         missing.append("technical difficulty")
     if metadata.get("rights_confirmed") is not True:
         missing.append("publication rights")
+    licence = str(metadata.get("license") or "").strip().casefold()
+    if licence not in {"own work", "author consent", "cc0", "cc by 4.0"}:
+        missing.append("supported licence")
+    proof = metadata.get("permission_evidence")
+    evidence = re.sub(r"https?://\S+", "", proof, flags=re.I).strip().casefold() if isinstance(proof, str) else ""
+    if not any(c.isalpha() for c in evidence) or evidence in {
+        "unknown", "none", "n/a", "pending", "no", "tbd", "denied", "not granted",
+    }:
+        missing.append("permission evidence beyond a link")
+    try:
+        recorded = metadata.get("source_date", "")
+        if date.fromisoformat(recorded).isoformat() != recorded:
+            raise ValueError
+    except (ValueError, TypeError):
+        missing.append("source date")
+    credit = str(metadata.get("attribution") or "").strip()
+    if licence == "cc by 4.0" and not credit:
+        missing.append("required credit")
+    if credit and credit not in str(metadata.get("description", "")) and not any(
+        credit in item["label"] for item in visible_sources(metadata.get("sources") or [])
+    ):
+        missing.append("credit in public description or sources")
+    for item in visible_sources(metadata.get("sources") or []):
+        if not re.fullmatch(r"https?://[^/\s?#@]+(?:[/?#][^\s]*)?", item["url"]):
+            missing.append("valid public source links")
+            break
     return missing
+
+
+def grade_checks(records):
+    return [label for field, label in (
+        ("technical_difficulty", "verify snow-free grade"),
+        ("physical_difficulty", "verify walking effort"),
+    ) if not records.get(field, {}).get("evidence", "").strip()]
+
+
+def backup(folder, pilot=False):
+    """Save only the files this desk can change. A completed copy precedes any write."""
+    root = folder.parent.parent / "review-backups"
+    if root.is_symlink():
+        raise ValueError("Unsafe backup directory")
+    root.mkdir(mode=0o700, exist_ok=True)
+    prefix = datetime.now().strftime("%Y%m%d-%H%M%S-%f-") + folder.name + "-"
+    dest = Path(tempfile.mkdtemp(dir=root, prefix=prefix))
+    for name in ("metadata.json", "field-review.json", "original-draft.json"):
+        if (folder / name).exists():
+            shutil.copyfile(folder / name, dest / name)
+    if pilot:
+        for name in (folder.name + ".json", "_comparisons.json"):
+            source = trail_pilot.STORE / name
+            if source.is_symlink():
+                raise ValueError("Unsafe pilot file")
+            if source.is_file():
+                (dest / "pilot").mkdir(exist_ok=True)
+                shutil.copyfile(source, dest / "pilot" / name)
+    (dest / "complete").touch()
+    return dest
+
+
+def route_stats(folder):
+    tracks = parse_gpx(folder / "route.gpx").tracks
+    stats = analyze_tracks(tracks)
+    validate_geometry(folder, tracks)
+    return stats
 
 
 def trail_payload(slug: str) -> dict:
     folder, metadata, generated = load_trail(slug)
-    pilot = load_result(slug, TRAILS.parent) or {}
+    try:
+        pilot = load_result(slug, TRAILS.parent) or {}
+    except (KeyError, ValueError, OSError, TypeError):
+        pilot = {}
     records = reviews(folder, metadata)
+    missing = missing_fields(metadata) + grade_checks(records)
+    try:
+        generated.update(route_stats(folder))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        missing.append("readable GPX and matching map geometry")
     public_metadata = dict(metadata)
     public_metadata["sources"] = visible_sources(metadata.get("sources") or [])
     return {
@@ -125,26 +221,29 @@ def trail_payload(slug: str) -> dict:
         "verified": records,
         "metadata": public_metadata,
         "generated": generated,
-        "missing": missing_fields(metadata),
+        "missing": missing,
     }
 
 
 def list_payload() -> list[dict]:
     trails = []
-    manifest = STORE / "_pilot.json"
-    pilot = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
-    sample = pilot.get("sample", {}) if pilot.get("root") == str(TRAILS.parent) else {}
+    manifest = trail_pilot.STORE / "_pilot.json"
+    try:
+        pilot = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    except (OSError, ValueError):
+        pilot = {}
+    sample = pilot.get("sample") if isinstance(pilot, dict) and pilot.get("root") == str(TRAILS.parent) else {}
+    if not isinstance(sample, dict):
+        sample = {}
     for folder in TRAILS.iterdir():
-        if not trail_folder(folder.name):
-            continue
         try:
             _, metadata, generated = load_trail(folder.name)
-        except KeyError:
+        except (KeyError, ValueError, OSError):
             continue
         trails.append({
             "slug": metadata["slug"],
             "pilot": folder.name in sample,
-            "name": metadata.get("name", metadata["slug"]),
+            "name": str(metadata.get("name") or metadata["slug"]),
             "status": metadata.get("status", "needs_review"),
             "region": metadata.get("region", ""),
             "mountain": metadata.get("mountain", ""),
@@ -152,18 +251,13 @@ def list_payload() -> list[dict]:
             "missing": missing_fields(metadata),
         })
     order = {"needs_review": 0, "published": 1, "archived": 2}
-    return sorted(trails, key=lambda trail: (order.get(trail["status"], 1), trail["name"].casefold()))
+    return sorted(trails, key=lambda trail: (order.get(trail["status"], 1), trail["name"].casefold(), trail["slug"]))
 
 
 def save_metadata(folder: Path, metadata: dict) -> None:
     if (folder / "field-review.json").exists():
         save_reviews(folder, reviews(folder, metadata))
-    pending = folder / "metadata.json.tmp"
-    pending.write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    pending.replace(folder / "metadata.json")
+    trail_pilot.save(folder / "metadata.json", metadata)
 
 
 class ReviewHandler(BaseHTTPRequestHandler):
@@ -173,7 +267,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         super().end_headers()
 
     def log_message(self, format: str, *args: object) -> None:
@@ -224,7 +318,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         elif path == "/vendor/leaflet.js":
             self.send_path(ROOT / "node_modules" / "leaflet" / "dist" / "leaflet.js", "text/javascript; charset=utf-8")
         elif path == "/api/trails":
-            self.send_json({"trails": list_payload()})
+            self.send_json({"trails": list_payload(), "allowImport": not vars(self.server).get("serve_host")})
         elif path.startswith("/api/trails/"):
             slug = path.removeprefix("/api/trails/")
             try:
@@ -283,10 +377,11 @@ class ReviewHandler(BaseHTTPRequestHandler):
                        if metadata.get(field) != values[field]}
             if not changes:
                 return self.send_json({"ok": True, **trail_payload(slug)})
+            backup(folder)
             if "name" in changes and not (folder / "original-draft.json").exists():
                 # The pilot already reads this private sidecar. Preserve first source attribution.
-                with (folder / "original-draft.json").open("x", encoding="utf-8") as backup:
-                    json.dump(metadata, backup, ensure_ascii=False, indent=2)
+                with (folder / "original-draft.json").open("x", encoding="utf-8") as original:
+                    json.dump(metadata, original, ensure_ascii=False, indent=2)
             metadata.update(changes)
             if metadata.get("status") in {"verified", "published"}:
                 metadata["status"] = "needs_review"
@@ -302,6 +397,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = unquote(urlparse(self.path).path)
         if path == "/api/trails/import":
+            if vars(self.server).get("serve_host"):
+                return self.send_error(403)
             self.import_trail()
             return
         if not path.startswith("/api/trails/"):
@@ -319,13 +416,17 @@ class ReviewHandler(BaseHTTPRequestHandler):
             if data.get("revision") != detail["revision"]:
                 return self.send_json({"error": "Trail changed. Reload before continuing."}, 409)
             field = data.get("field")
+            if action in {"verify", "unverify", "regenerate"} and not isinstance(field, str):
+                raise ValueError("Select a field.")
             if action in {"verify", "unverify"}:
+                backup(folder)
                 review_field(folder, metadata, detail["pilot"], action, field, data.get("evidence"))
                 return self.send_json(trail_payload(slug))
             if action == "regenerate":
                 if field not in FIELDS or not detail["pilot"] or metadata["status"] != "needs_review":
                     raise ValueError("Regeneration requires a selected pilot draft.")
                 try:
+                    backup(folder, pilot=True)
                     regenerate(slug, field, TRAILS.parent)
                 except (ImportError, OSError, RuntimeError, ValueError, KeyError):
                     return self.send_json({"error": "Check pilot selection, cached geography and Shapely 2."}, 422)
@@ -334,7 +435,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 if metadata["status"] != "needs_review":
                     self.send_json({"error": "Trail changed. Reload before approving."}, 409)
                     return
-                missing = missing_fields(metadata)
+                missing = detail["missing"]
                 if missing:
                     self.send_json({"error": "Complete the approval checklist first.", "missing": missing}, 422)
                     return
@@ -346,6 +447,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
             else:
                 metadata["status"] = "needs_review"
                 metadata["verified_on"] = None
+            backup(folder)
             save_metadata(folder, metadata)
             self.send_json({"ok": True, **trail_payload(slug)})
         except KeyError:
@@ -402,21 +504,33 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--data", type=Path, help="Private data directory shared with the offline pilot")
+    parser.add_argument("--serve-host", help="Exact private Serve DNS name")
+    parser.add_argument("--owner", help="Exact Tailscale login sent by Serve")
     args = parser.parse_args()
+    if args.serve_host is not None or args.owner is not None:
+        if not args.owner or not args.owner.strip() or not re.fullmatch(
+            r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net", args.serve_host or ""
+        ):
+            parser.error("Supply both a Serve hostname and an owner login.")
     if args.data:
         data = args.data.resolve()
         if data.name != "data" or not (data / "trails").is_dir() or (data / "trails").is_symlink():
             parser.error("Choose an existing private data directory containing trails.")
         TRAILS = data / "trails"
+    if TRAILS.is_symlink():
+        parser.error("Use a real trails directory.")
     TRAILS.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer((args.host, args.port), ReviewHandler)
+    server.serve_host = args.serve_host
+    server.owner = args.owner
     password = secrets.token_urlsafe(24)
     server.authorization = b"Basic " + base64.b64encode(f"admin:{password}".encode())
     print(f"Username: admin   Temporary password: {password}", flush=True)
     url = f"http://{args.host}:{server.server_port}/"
-    print(f"Macedonia Trails review desk: {url}")
+    if not args.serve_host:
+        print(f"Macedonia Trails review desk: {url}")
     print("Press Ctrl+C to stop it.")
-    if not args.no_browser:
+    if not args.no_browser and not args.serve_host:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()

@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import import_links
+from field_review import review_field
+from import_trails import analyze_tracks, create_geojson, parse_gpx
 from prepare_release import snapshot
 from review_gui import slugify as desk_slug
 from release import check_snapshot, make_manifest, package, read_json, validate_route
@@ -30,7 +32,23 @@ class ReleaseTests(unittest.TestCase):
         self.review.mkdir()
         self.public = self.root / "public"
         self.dest = self.public / "trails"
-        self.samples = sorted((ROOT / "release-data" / "trails").iterdir(), key=lambda d: (d / "route.gpx").stat().st_size)
+        self.samples = []
+        for i in range(3):
+            folder = self.root / f"sample-{i}"
+            folder.mkdir()
+            (folder / "route.gpx").write_text(
+                f'<gpx><trk><trkseg><trkpt lat="41" lon="21"><ele>300</ele></trkpt>'
+                f'<trkpt lat="41.0{i+1}" lon="21"><ele>330</ele></trkpt></trkseg></trk></gpx>')
+            tracks = parse_gpx(folder / "route.gpx").tracks
+            write(folder / "generated.json", analyze_tracks(tracks))
+            write(folder / "route.geojson", create_geojson(tracks, folder.name, "Hill"))
+            write(folder / "metadata.json", dict(
+                slug=folder.name, name="Hill", status="published", verified_on="2026-01-01",
+                region="North", mountain="Ridge", description="A synthetic walk", water="Dry",
+                access="Road", parking="None", markings="Blue", physical_difficulty="easy",
+                technical_difficulty="T1", license="own work", source_date="2025-12-12",
+                permission_evidence="Recorded by reviewer"))
+            self.samples.append(folder)
 
     def local(self, index=0, **changes):
         source = self.samples[index]
@@ -41,6 +59,8 @@ class ReleaseTests(unittest.TestCase):
         metadata.update(rights_confirmed=True, review_notes="private", source="/private/source.gpx")
         metadata.update(changes)
         write(path, metadata)
+        for field in ("physical_difficulty", "technical_difficulty"):
+            review_field(folder, {**metadata, "status": "needs_review"}, {}, "verify", field, "Survey")
         return folder
 
     def publish_locally(self, replace=False):
@@ -77,6 +97,21 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "rights"):
                 self.publish_locally()
             self.assertEqual(check_snapshot(self.public, "1.2.3"), original)
+            shutil.rmtree(folder)
+
+    def test_stale_grades_block_export(self):
+        folder = self.local()
+        (folder / "route.gpx").write_bytes((folder / "route.gpx").read_bytes() + b" ")
+        with self.assertRaisesRegex(ValueError, "verify snow-free"):
+            self.publish_locally()
+
+    def test_unsupported_permissions_cannot_export(self):
+        for changes in (dict(license="private only"), dict(permission_evidence="https://example.org"),
+                        dict(license="CC BY 4.0", attribution="Missing public credit")):
+            folder = self.local(**changes)
+            with self.assertRaisesRegex(ValueError, "missing"):
+                self.publish_locally()
+            self.assertFalse(self.dest.exists())
             shutil.rmtree(folder)
 
     def test_slug_and_partial_snapshot(self):
