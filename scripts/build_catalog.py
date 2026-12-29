@@ -116,8 +116,14 @@ def main() -> int:
         for source_name,suffix in (("route.geojson","geojson"),("route.gpx","gpx")):
             source=folder/source_name
             if source.exists(): shutil.copy2(source,args.public/f"{metadata['slug']}.{suffix}")
-    (args.public / "overview.json").write_text(
-        json.dumps(overview, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    args.output.parent.mkdir(parents=True,exist_ok=True); args.output.write_text(json.dumps(catalog,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    write_catalog(args.output, args.public, catalog, overview)
     print(f"Catalog: {len(catalog)} trails -> {args.output}"); return 0
+
+
+def write_catalog(output: Path, public: Path, catalog: list, overview: list) -> None:
+    (public / "overview.json").write_text(
+        json.dumps(overview, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
 if __name__=="__main__": raise SystemExit(main())
