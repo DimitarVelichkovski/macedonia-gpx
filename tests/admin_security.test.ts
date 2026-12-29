@@ -331,11 +331,18 @@ test("admin password login requires same-origin requests and configured credenti
     body: JSON.stringify({ password: "wrong-password" }),
   }), { ADMIN_PASSWORD: "example-password" } as Env);
   assert.equal(shortConfig.status, 401);
+  const testingPassword = await handleAdminApi(new Request("https://trails.example/api/auth/login", {
+    method: "POST",
+    headers: sameOrigin,
+    body: JSON.stringify({ password: "wrong-password" }),
+  }), { ADMIN_PASSWORD: "admin" } as Env);
+  assert.equal(testingPassword.status, 401);
+
   const tooShortConfig = await handleAdminApi(new Request("https://trails.example/api/auth/login", {
     method: "POST",
     headers: sameOrigin,
-    body: JSON.stringify({ password: "short" }),
-  }), { ADMIN_PASSWORD: "short" } as Env);
+    body: JSON.stringify({ password: "wrong-password" }),
+  }), { ADMIN_PASSWORD: "nope" } as Env);
   assert.equal(tooShortConfig.status, 503);
 });
 
