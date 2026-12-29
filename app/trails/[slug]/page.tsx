@@ -29,7 +29,7 @@ export default async function TrailPage({ params }: { params: Promise<{ slug: st
           <span>{trail.route_type_suggestion.replaceAll("_", " ")}</span>
         </div>
       </div>
-      <RouteMap slugs={[trail.slug]} />
+      <RouteMap slug={trail.slug} />
     </header>
     <section className="trail-content shell">
       <aside className="fact-panel">

@@ -23,7 +23,7 @@ export default function Home() {
           <div><dt>TOTAL DISTANCE</dt><dd>{totalDistance} <small>km</small></dd></div>
         </dl>
       </div>
-      <RouteMap slugs={trails.slice(0, 12).map((trail) => trail.slug)} className="hero-map" />
+      <RouteMap overviewCount={trails.filter((trail) => trail.status === "published").length} className="hero-map" />
     </section>
     <section className="explore shell" id="explore">
       {trails.length ? <TrailCatalog trails={trails} /> : <>
