@@ -14,7 +14,7 @@ STORE = Path.home() / ".local/share/macedonia-gpx-agent/pilot"
 FIELDS = set(
     "name description region municipality national_park nearest_settlement mountain "
     "physical_difficulty technical_difficulty water parking access nearby_huts hazards elevation_profile "
-    "recommended_seasons markings winter_conditions".split()
+    "recommended_seasons markings winter_conditions duplicates".split()
 )
 
 
@@ -150,12 +150,55 @@ def compute(folder, index, previous):
     return result
 
 
+def compare_set(folders):
+    from route_overlap import compare
+
+    cache = STORE / "_comparisons.json"
+    key = digest(
+        [
+            Path(__file__).with_name("route_overlap.py"),
+            Path(__file__).with_name("draft_routes.py"),
+            *(folder / "route.geojson" for folder in folders),
+        ]
+    )
+    ids = [folder.name for folder in folders]
+    if cache.is_file():
+        previous = read(cache)
+        if previous["key"] == key and previous["ids"] == ids:
+            return previous["matches"]
+    matches = compare(folders)
+    save(cache, {"ids": ids, "key": key, "matches": matches})
+    return matches
+
+
+def record_matches(result, matches, count):
+    result["uncertainty"]["duplicates"] = (
+        f"Compared {count} prepared tracks. Review shared corridors and variants manually. "
+        "No match does not exclude duplicates outside the sample."
+    )
+    result["sources"]["duplicates"] = ["Local route geometries"]
+    if matches:
+        result["fields"]["duplicates"] = "\n".join(matches)
+    else:
+        result["fields"].pop("duplicates", None)
+
+
 def regenerate(slug, field, data=DATA):
     from draft_routes import Index
 
     previous = load_result(slug, data)
     if previous is None or field not in FIELDS:
         raise ValueError("Unknown field or trail outside prepared set")
+    if field == "duplicates":
+        if read(folder_for(data, slug) / "metadata.json").get("status") != "needs_review":
+            raise ValueError("Only pending drafts can be researched")
+        ids = read(STORE / "_comparisons.json")["ids"]
+        if slug not in ids or any(not load_result(candidate, data) for candidate in ids):
+            raise ValueError("Refresh the prepared set before comparing routes")
+        matches = compare_set([folder_for(data, candidate) for candidate in ids])
+        record_matches(previous, matches[slug], len(ids))
+        save(STORE / (slug + ".json"), previous)
+        return previous
     fresh = compute(folder_for(data, slug), Index(Path(data)), previous)
     if field == "elevation_profile":
         previous["elevation_profile"] = fresh["elevation_profile"]
@@ -183,7 +226,12 @@ def run(data, full=False):
                 Path(__file__),
                 *(
                     Path(__file__).with_name(name)
-                    for name in ("draft_routes.py", "import_trails.py", "source_inventory.py")
+                    for name in (
+                        "draft_routes.py",
+                        "import_trails.py",
+                        "source_inventory.py",
+                        "route_overlap.py",
+                    )
                 ),
             ]
         )
@@ -219,6 +267,7 @@ def run(data, full=False):
         raise ValueError("No pending drafts")
     if not full:
         folders = choose(data, folders)
+    comparisons = compare_set(folders)
     index = None
     records = {}
     regions = {}
@@ -244,6 +293,11 @@ def run(data, full=False):
             index = index or Index(data)
             result = compute(folder, index, previous)
             result["cache_key"] = key
+        else:
+            result = previous
+        old_digest = json.dumps(previous, sort_keys=True) if previous else None
+        record_matches(result, comparisons[slug], len(folders))
+        if old_digest != json.dumps(result, sort_keys=True):
             save(path, result)
         records[slug] = digest([path])
         fields = read(path)["fields"]
