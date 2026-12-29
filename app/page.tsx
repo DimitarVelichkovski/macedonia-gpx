@@ -28,7 +28,7 @@ export default function Home() {
           <div><dt>TO REVIEW</dt><dd>{toReview}</dd></div>
         </dl>
       </div>
-      <RouteMap slugs={trails.slice(0, 12).map((trail) => trail.slug)} className="hero-map" />
+      <RouteMap overviewCount={trails.filter((trail) => trail.status === "published").length} className="hero-map" />
     </section>
     <section className="explore shell" id="explore"><TrailCatalog trails={trails} /></section>
     <section className="analyze shell" id="analyze">
