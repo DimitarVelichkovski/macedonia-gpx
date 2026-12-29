@@ -9,3 +9,22 @@
 dialog{width:min(560px,calc(100% - 32px));padding:0;border:1px solid #526257;background:var(--panel);color:var(--ink);box-shadow:0 30px 100px #000}dialog::backdrop{background:#020604d9;backdrop-filter:blur(5px)}#add-form{display:flex;flex-direction:column;gap:20px;padding:30px}.dialog-heading h2{margin:0 0 8px;font:32px Georgia,serif}.dialog-heading p:last-child{margin:0;color:var(--muted);font-size:12px;line-height:1.6}.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:5px}input[type=file]{cursor:pointer}input[type=file]::file-selector-button{margin-right:12px;padding:8px;border:0;background:#28372e;color:var(--ink);cursor:pointer}
 @media(max-width:760px){.action-bar>div:last-child{grid-template-columns:1fr 1fr}.dialog-actions{display:grid;grid-template-columns:1fr 1fr}}
 .difficulty-select{font-weight:800;transition:background .15s,border-color .15s}.physical-easy{background:#72d69e!important;color:#09110d!important}.physical-moderate{background:#dec477!important;color:#09110d!important}.physical-hard{background:#ff9b73!important;color:#09110d!important}.physical-very_hard{background:#cb79df!important;color:#09110d!important}.physical-unknown{background:#5f6661!important;color:#fff!important}.technical-t1{background:#ffd6d1!important;color:#29100e!important}.technical-t2{background:#ffb5ad!important;color:#29100e!important}.technical-t3{background:#ff8f83!important;color:#29100e!important}.technical-t4{background:#e96055!important;color:#fff!important}.technical-t5{background:#bd352f!important;color:#fff!important}.technical-t6{background:#79171b!important;color:#fff!important}.technical-unknown{background:#5f6661!important;color:#fff!important}
+body.locked > :not(#login), body:not(.locked) #login { display:none }
+#login { position:fixed; inset:0; display:grid; place-items:center; overflow:auto; background:#08100d }
+#sign-in { display:grid; gap:18px; width:min(400px,92vw); padding:32px; background:#101a15; border:1px solid #34473c; border-radius:16px }
+#sign-in strong { color:#dfff51; font-size:11px; letter-spacing:.16em }
+#sign-in h1 { font:36px Georgia,serif; margin:0 }
+#sign-in label { display:grid; gap:8px }
+#sign-in small { line-height:1.5; color:#bcc9be }
+#login-error { color:#ffac90 }
+.trail-item { grid-template-columns:32px minmax(0,1fr) auto }
+#map.route-only { background:#17241d }
+#map.route-only::after { content:"Background map unavailable · GPX route only"; position:absolute; bottom:10px; left:10px; z-index:500; padding:6px 10px; background:#08100d; color:#eee; pointer-events:none }
+.research, .field-review>div { color:#bbc7bf; font-size:13px; line-height:1.5; overflow-wrap:anywhere }
+.field-review { min-width:0 }
+.field-review input, .field-review textarea, .field-review select { font-size:14px; font-weight:400; letter-spacing:normal }
+.field-review>div { padding:8px 0 12px }
+.field-review strong { margin-right:10px }
+.field-review .button { margin:4px 6px 4px 0; padding:7px; letter-spacing:normal }
+.field-review summary, .research summary { cursor:pointer; color:var(--acid) }
+.field-review p, #research-notes { white-space:pre-line; max-height:240px; overflow:auto }
