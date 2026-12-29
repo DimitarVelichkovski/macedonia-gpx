@@ -382,13 +382,11 @@ def estimate_physical_difficulty(
     ascent_m: float,
     duration_hours: float,
 ) -> str:
-    effort_score = distance_km + ascent_m / 100.0
-
-    if effort_score < 8 and duration_hours < 2.5:
+    if duration_hours < 2:
         return "easy"
-    if effort_score < 17 and duration_hours < 5:
+    if duration_hours < 4:
         return "moderate"
-    if effort_score < 28 and duration_hours < 8:
+    if duration_hours <= 6:
         return "hard"
     return "very_hard"
 
@@ -451,7 +449,7 @@ def analyze_tracks(tracks: list[Track]) -> dict[str, Any]:
         "physical_difficulty_suggestion": estimate_physical_difficulty(
             distance_km,
             ascent_m,
-            duration_hours,
+            round(duration_hours, 1),
         ),
         "start": {"lat": points[0][0], "lon": points[0][1]},
         "midpoint": {"lat": midpoint[0], "lon": midpoint[1]},
@@ -723,21 +721,6 @@ def infer_hazards(analysis: dict[str, Any]) -> list[str]:
     return hazards
 
 
-def infer_seasons(analysis: dict[str, Any]) -> list[str]:
-    max_elevation = analysis["elevation_max_m"]
-
-    if max_elevation is None:
-        return ["spring", "summer", "autumn"]
-
-    if max_elevation >= 1_800:
-        return ["summer", "autumn"]
-
-    if max_elevation >= 1_200:
-        return ["spring", "summer", "autumn"]
-
-    return ["spring", "summer", "autumn"]
-
-
 def duration_text(analysis: dict[str, Any]) -> str:
     minimum = analysis["estimated_duration_range_hours"]["min"]
     maximum = analysis["estimated_duration_range_hours"]["max"]
@@ -862,7 +845,7 @@ def create_metadata(
         "parking": parking,
         "markings": "Current marking condition not verified.",
         "hazards": infer_hazards(analysis),
-        "recommended_seasons": infer_seasons(analysis),
+        "recommended_seasons": [],  # Requires trail-specific evidence.
         "source": source_label,
         "rights_confirmed": rights_confirmed,
         "verified_on": None,

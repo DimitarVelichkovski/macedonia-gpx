@@ -44,11 +44,17 @@ export default async function TrailPage({ params }: { params: Promise<{ slug: st
       </aside>
       <article className="review-copy">
         <p className="eyebrow"><span /> {reviewed ? "Reviewed trail" : "Human review draft"}</p>
+        <Info title="Verification" text={reviewed && trail.verified_on
+          ? `Last reviewed on ${trail.verified_on}. Conditions may have changed since then.`
+          : "No verification date recorded. Current conditions are unknown."} />
+        <Info title="Effort and terrain" text="Estimated walking time guides effort ratings. Easy is under 2 hours, moderate is 2 to under 4, hard is 4 through 6, and very hard is over 6. Reviewed ratings may differ. SAC grades describe snow-free terrain. Winter conditions need a separate assessment." />
         <Info title="Water" text={trail.water} />
         <Info title="Access" text={trail.access} />
         <Info title="Parking" text={trail.parking} />
         <Info title="Markings" text={trail.markings} />
-        <div className="info-block"><h3>Hazards</h3><ul>{trail.hazards.map((hazard) => <li key={hazard}>{hazard}</li>)}</ul></div>
+        <div className="info-block"><h3>Hazards</h3>{trail.hazards.length
+          ? <ul>{trail.hazards.map((hazard) => <li key={hazard}>{hazard}</li>)}</ul>
+          : <p>Hazard information is missing.</p>}</div>
         {!reviewed && <div className="research-note"><strong>Research status</strong><p>{trail.review_notes}</p></div>}
         <div className="info-block sources">
           <h3>Trail-specific sources</h3>
@@ -62,5 +68,5 @@ export default async function TrailPage({ params }: { params: Promise<{ slug: st
 }
 
 function Info({ title, text }: { title: string; text: string }) {
-  return <div className="info-block"><h3>{title}</h3><p>{text}</p></div>;
+  return <div className="info-block"><h3>{title}</h3><p>{text || "Information missing."}</p></div>;
 }
