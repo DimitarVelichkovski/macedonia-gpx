@@ -1,3 +1,18 @@
+let authorization = "";
+async function deskFetch(url, options = {}) {
+  if (new URL(url, location.href).origin !== location.origin) throw new Error("Invalid destination");
+  const response = await fetch(url, {
+    ...options, redirect: "error", headers: { ...options.headers, Authorization: authorization },
+  });
+  if (response.status === 401) {
+    authorization = "";
+    sessionStorage.removeItem("desk");
+    document.body.classList.add("locked");
+    throw new Error("Check the temporary password in the admin terminal.");
+  }
+  return response;
+}
+
 const state = { trails: [], visible: [], currentSlug: null, detail: null, dirty: false, map: null, routeLayer: null };
 const $ = (selector) => document.querySelector(selector);
 const form = $("#review-form");
@@ -5,9 +20,10 @@ const form = $("#review-form");
 async function request(url, options = {}) {
   let response;
   try {
-    response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
-  } catch {
-    throw new Error("The local review server is not running. Double-click Start Trail Review.cmd, then reload this page.");
+    response = await deskFetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
+  } catch (error) {
+    if (!authorization) throw error;
+    throw new Error("The local review server is not running. Run bash scripts/linux.sh review, then reload this page.");
   }
   const payload = await response.json();
   if (!response.ok) {
@@ -33,7 +49,8 @@ function setDirty(value) {
 }
 
 function renderMetrics() {
-  const reviewed = state.trails.filter((trail) => trail.status === "published").length;
+  const queued = state.trails.filter(t => t.status === "verified").length;
+  const reviewed = queued + state.trails.filter((trail) => trail.status === "published").length;
   const archived = state.trails.filter((trail) => trail.status === "archived").length;
   const total = state.trails.length - archived;
   const percent = total ? Math.round(reviewed / total * 100) : 0;
@@ -47,9 +64,10 @@ function applyFilters() {
   const status = $("#status-filter").value;
   state.visible = state.trails.filter((trail) => {
     const text = `${trail.name} ${trail.slug} ${trail.region} ${trail.mountain}`.toLowerCase();
-    return (!query || text.includes(query)) && (status === "all" || trail.status === status);
+    return (!query || text.includes(query)) && (status === "all" || trail.status === status || (status === "pilot" && trail.pilot));
   });
   renderQueue();
+  updateNavigation();
 }
 
 function renderQueue() {
@@ -78,7 +96,7 @@ function renderQueue() {
     copy.append(title, details);
     const badge = document.createElement("span");
     badge.className = `trail-state${trail.status === "published" ? " reviewed" : trail.status === "archived" ? " archived" : ""}`;
-    badge.textContent = trail.status === "published" ? "Reviewed" : trail.status === "archived" ? "Archived" : "Review";
+    badge.textContent = trail.status === "verified" ? "Verified" : trail.status === "published" ? "Approved" : trail.status === "archived" ? "Archived" : "Review";
     button.append(number, copy, badge);
     list.append(button);
   });
@@ -98,6 +116,8 @@ function confirmLeave() {
 async function selectTrail(slug, force = false) {
   if (!force && slug === state.currentSlug) return;
   if (!force && !confirmLeave()) return;
+  const wasInert = document.body.inert;
+  document.body.inert = true;
   try {
     const detail = await request(`/api/trails/${encodeURIComponent(slug)}`);
     state.currentSlug = slug;
@@ -105,11 +125,13 @@ async function selectTrail(slug, force = false) {
     fillForm(detail);
     renderQueue();
     updateNavigation();
-    await renderMap(slug);
     setDirty(false);
+    await renderMap(slug);
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (error) {
     toast(error.message, true);
+  } finally {
+    document.body.inert = wasInert;
   }
 }
 
@@ -123,6 +145,122 @@ function applyDifficultyColors() {
   const technical = form.elements.namedItem("technical_difficulty");
   physical.className = `difficulty-select physical-${physical.value}`;
   technical.className = `difficulty-select technical-${technical.value.toLowerCase()}`;
+}
+
+const extraFields = ["source_url", "source_date", "license", "elevation_profile", "duplicates", "municipality", "national_park", "nearest_settlement", "nearby_huts", "winter_conditions", "permission_evidence", "attribution"];
+
+function present(value) {
+  return Array.isArray(value) ? value.length > 0 : Boolean(value?.trim() && value !== "unknown");
+}
+
+function copyEstimate(field, suggestion) {
+  if (field === "recommended_seasons") {
+    for (const checkbox of form.querySelectorAll('[name="season"]')) checkbox.checked = suggestion.includes(checkbox.value);
+  } else {
+    setField(field, Array.isArray(suggestion) ? suggestion.join("\n") : suggestion);
+  }
+  applyDifficultyColors();
+  setDirty(true);
+  renderField(field);
+}
+
+async function fieldAction(action, field) {
+  if (state.dirty) return toast("Save edits before reviewing individual fields.", true);
+  const label = field.replaceAll("_", " ");
+  const hint = field === "technical_difficulty" ? "Describe the snow-free terrain and its source." : "Record your source or observation.";
+  const evidence = action === "verify" ? window.prompt(`Verify saved ${label}. ${hint}`) : "";
+  if (action === "verify" && !evidence?.trim()) return;
+  document.body.inert = true;
+  try {
+    const url = `/api/trails/${encodeURIComponent(state.currentSlug)}/${action}`;
+    const payload = await request(url, {
+      method: "POST", body: JSON.stringify({ revision: state.detail.revision, field, evidence }),
+    });
+    state.detail = payload;
+    renderResearch(payload);
+    toast(action === "regenerate" ? "Estimate refreshed. Saved values unchanged." : "Field review updated locally.");
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    document.body.inert = false;
+  }
+}
+
+function fieldButton(label, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button secondary";
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function claimNotes(claim) {
+  return Object.entries(claim || {}).filter(([, value]) => value)
+    .map(([key, value]) => `${key.replaceAll("_", " ")} · ${value}`);
+}
+
+function renderField(field) {
+  const { metadata, pilot, verified } = state.detail;
+  const control = field === "recommended_seasons" ? form.querySelector("fieldset") : form.elements.namedItem(field).closest("label");
+  let panel = document.getElementById(`review-${field}`);
+  if (!panel) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "field-review";
+    panel = document.createElement("div");
+    panel.id = `review-${field}`;
+    control.replaceWith(wrapper);
+    wrapper.append(control, panel);
+  }
+  const value = gatherForm()[field];
+  const record = verified[field];
+  const checked = record && JSON.stringify(record.value) === JSON.stringify(value);
+  const suggestion = pilot.fields?.[field];
+  const badge = document.createElement("strong");
+  badge.textContent = checked ? `Verified · ${record.verified_on}` : present(value) ? "Estimated · unverified" : "Missing";
+  panel.replaceChildren(badge);
+  const draft = metadata.status === "needs_review";
+  if (draft && present(value)) {
+    panel.append(fieldButton(checked ? "Undo verification" : "Verify saved field", () => fieldAction(checked ? "unverify" : "verify", field)));
+  }
+  if (checked) {
+    const note = document.createElement("p");
+    note.textContent = [record.evidence, ...record.references, ...claimNotes(record.claim), record.uncertainty].filter(Boolean).join(" · ");
+    panel.append(note);
+  }
+  if (!pilot.fields) return;
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = present(suggestion) ? "Estimate and sources" : "No estimate · check evidence";
+  const text = document.createElement("p");
+  text.textContent = [
+    Array.isArray(suggestion) ? suggestion.join(", ") : suggestion,
+    pilot.uncertainty?.[field] || "Check against a trail-specific source before approval.",
+    ...(pilot.sources?.[field] || []),
+    ...claimNotes(pilot.claim_evidence?.[field]),
+  ].filter(Boolean).join("\n");
+  details.append(summary, text);
+  if (draft && present(suggestion)) {
+    details.append(fieldButton("Copy into draft", () => copyEstimate(field, suggestion)));
+  }
+  if (draft) details.append(fieldButton("Regenerate estimate", () => fieldAction("regenerate", field)));
+  panel.append(details);
+}
+
+function renderResearch(detail) {
+  const { pilot, metadata } = detail;
+  for (const field of detail.fields) renderField(field);
+  const inventory = pilot.inventory || {};
+  $("#research-summary").textContent = pilot.fields ? "Pilot evidence and uncertainty" : "Private review · no pilot estimates";
+  $("#research-notes").textContent = [
+    inventory.original_name && `Original name · ${inventory.original_name}`,
+    (inventory.source || metadata.source) && `Source · ${inventory.source || metadata.source}`,
+    ...(inventory.original_sources || []).map(item => `${item.label} · ${item.url}`),
+    ...(pilot.notes || []),
+    ...(pilot.evidence || []).map(item => `${item.label} · ${item.url}`),
+  ].filter(Boolean).join("\n");
+  const gaps = ["source_url", "source_date", "license", "permission_evidence", "attribution"].filter(key => !present(metadata[key]));
+  $("#rights-gaps").textContent = gaps.length ? "Missing · " + gaps.map(key => key.replaceAll("_", " ")).join(", ") : "Check the saved permission and attribution before confirming rights.";
 }
 
 function fillForm(detail) {
@@ -142,9 +280,12 @@ function fillForm(detail) {
   setField("markings", metadata.markings);
   setField("hazards", (metadata.hazards || []).join("\n"));
   setField("review_notes", metadata.review_notes);
-  form.elements.namedItem("rights_confirmed").checked = Boolean(metadata.rights_confirmed);
+  form.elements.namedItem("rights_confirmed").checked = metadata.rights_confirmed === true;
   form.querySelectorAll('input[name="season"]').forEach((checkbox) => { checkbox.checked = (metadata.recommended_seasons || []).includes(checkbox.value); });
   renderSources(metadata.sources || []);
+  for (const field of extraFields) setField(field, metadata[field]);
+  renderResearch(detail);
+  state.savedForm = gatherForm();
 
   const generated = detail.generated;
   $("#fact-distance").textContent = `${generated.distance_km ?? "—"} km`;
@@ -153,10 +294,12 @@ function fillForm(detail) {
   $("#fact-type").textContent = (generated.route_type_suggestion || "—").replaceAll("_", " ");
   renderApproval(detail.missing);
   const archived = metadata.status === "archived";
-  $("#archive").textContent = archived ? "Restore to review" : "Remove from catalog";
+  form.inert = archived;
+  $("#archive").textContent = archived ? "Restore to review" : "Archive locally";
   $("#archive").classList.toggle("danger", !archived);
   $("#open-public").disabled = archived;
   $("#approve").disabled = archived;
+  $("#approve").textContent = ["published", "verified"].includes(metadata.status) ? "Remove approval" : "Approve & next →";
 }
 
 function renderApproval(missing) {
@@ -223,6 +366,7 @@ function gatherForm() {
     url: row.querySelector(".source-url").value.trim(),
   })).filter((source) => source.label && source.url);
   return {
+    ...Object.fromEntries(extraFields.map(field => [field, value(field)])),
     name: value("name"), region: value("region"), mountain: value("mountain"), description: value("description"),
     physical_difficulty: value("physical_difficulty"), technical_difficulty: value("technical_difficulty"),
     water: value("water"), access: value("access"), parking: value("parking"), markings: value("markings"),
@@ -234,39 +378,61 @@ function gatherForm() {
 
 async function saveTrail(notify = true) {
   if (!state.currentSlug) return null;
+  const wasInert = document.body.inert;
+  document.body.inert = true;
   $("#save").disabled = true;
-  $("#save-state").textContent = "Saving and rebuilding catalog…";
+  $("#save-state").textContent = "Saving private edits…";
   try {
-    const payload = await request(`/api/trails/${encodeURIComponent(state.currentSlug)}`, { method: "PUT", body: JSON.stringify(gatherForm()) });
+    const changes = Object.entries(gatherForm()).filter(([field, value]) =>
+      JSON.stringify(value) !== JSON.stringify(state.savedForm[field]));
+    const payload = await request(`/api/trails/${encodeURIComponent(state.currentSlug)}`, {
+      method: "PUT", body: JSON.stringify({ ...Object.fromEntries(changes), revision: state.detail.revision }),
+    });
     state.detail = payload;
+    fillForm(payload);
     setDirty(false);
     renderApproval(payload.missing);
     await refreshTrails();
-    if (notify) toast("Trail saved and catalog rebuilt.");
+    if (notify) toast("Trail saved locally.");
     return payload;
   } catch (error) {
     setDirty(true);
     toast(error.message, true);
     throw error;
+  } finally {
+    document.body.inert = wasInert;
   }
 }
 
 async function approveTrail() {
+  if (!state.currentSlug || document.body.inert) return;
+  document.body.inert = true;
   try {
-    const saved = await saveTrail(false);
+    const slug = state.currentSlug;
+    if (["published", "verified"].includes(state.detail?.metadata.status)) {
+      if (state.dirty) return toast("Save edits first to remove approval.", true);
+      await request(`/api/trails/${encodeURIComponent(slug)}/restore`, { method: "POST", body: JSON.stringify({ revision: state.detail.revision }) });
+      await refreshTrails();
+      await selectTrail(slug, true);
+      return;
+    }
+    const saved = state.dirty ? await saveTrail(false) : state.detail;
     if (!saved || saved.missing.length) {
       toast(`Complete: ${saved?.missing.join(", ") || "approval checklist"}`, true);
       return;
     }
-    if (!window.confirm("Approve this trail for the public catalog?")) return;
-    await request(`/api/trails/${encodeURIComponent(state.currentSlug)}/approve`, { method: "POST", body: "{}" });
-    toast("Trail approved. Moving to the next review.");
+    if (state.currentSlug !== slug || saved.metadata.slug !== slug || state.dirty) return;
+    if (!window.confirm("Approve this trail for the local release snapshot? Check all estimates, sources and rights first.")) return;
+    await request(`/api/trails/${encodeURIComponent(slug)}/approve`, { method: "POST", body: JSON.stringify({ revision: saved.revision }) });
+    toast("Approved locally. No files published.");
     await refreshTrails();
-    const next = state.trails.find((trail) => trail.status !== "published");
+    const next = state.visible.find((trail) => trail.status === "needs_review");
     if (next) await selectTrail(next.slug, true);
     else await selectTrail(state.currentSlug, true);
   } catch (error) {
     toast(error.missing?.length ? `Complete: ${error.missing.join(", ")}` : error.message, true);
+  } finally {
+    document.body.inert = false;
   }
 }
 
@@ -278,11 +444,11 @@ async function toggleArchive() {
   }
   const question = archived
     ? "Restore this trail to the human review queue?"
-    : "Remove this trail from the catalog? Its GPX and metadata will be preserved and it can be restored later.";
+    : "Archive locally? Any public listing will remain online.";
   if (!window.confirm(question)) return;
   try {
     const action = archived ? "restore" : "archive";
-    await request(`/api/trails/${encodeURIComponent(state.currentSlug)}/${action}`, { method: "POST", body: "{}" });
+    await request(`/api/trails/${encodeURIComponent(state.currentSlug)}/${action}`, { method: "POST", body: JSON.stringify({ revision: state.detail.revision }) });
     const slug = state.currentSlug;
     $("#status-filter").value = "needs_review";
     await refreshTrails();
@@ -291,8 +457,8 @@ async function toggleArchive() {
       toast("Trail restored to the review queue.");
     } else {
       const next = state.visible[0];
-      if (next) await selectTrail(next.slug, true);
-      toast("Trail archived and removed from the public catalog.");
+      await selectTrail(next?.slug || slug, true);
+      toast("Archived locally.");
     }
   } catch (error) {
     toast(error.message, true);
@@ -309,7 +475,7 @@ async function importTrail(event) {
   submit.disabled = true;
   submit.textContent = "Importing…";
   try {
-    const response = await fetch("/api/trails/import", {
+    const response = await deskFetch("/api/trails/import", {
       method: "POST",
       headers: { "X-Trail-Name": encodeURIComponent(name), "X-Filename": encodeURIComponent(file.name) },
       body: file,
@@ -347,19 +513,46 @@ function move(direction) {
 async function renderMap(slug) {
   if (!state.map) {
     $("#map").replaceChildren();
-    state.map = L.map("map", { zoomControl: true, scrollWheelZoom: false }).setView([41.65, 21.7], 8);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "© OpenStreetMap contributors" }).addTo(state.map);
+    state.map = L.map("map", { zoomControl: true, scrollWheelZoom: false });
   }
   if (state.routeLayer) state.map.removeLayer(state.routeLayer);
-  const response = await fetch(`/routes/${encodeURIComponent(slug)}.geojson`);
+  if (state.tiles) {
+    state.tiles.remove();
+    state.tiles = null;
+    $("#online-map").disabled = false;
+    $("#map").classList.remove("route-only");
+  }
+  const response = await deskFetch(`/routes/${encodeURIComponent(slug)}.geojson`);
   if (!response.ok) throw new Error("Could not load GPX geometry.");
   const geojson = await response.json();
+  if (state.currentSlug !== slug) return;
   state.routeLayer = L.geoJSON(geojson, { style: { color: "#dfff51", weight: 5, opacity: 1 } }).addTo(state.map);
   state.map.fitBounds(state.routeLayer.getBounds(), { padding: [25, 25] });
   setTimeout(() => state.map.invalidateSize(), 0);
 }
 
-form.addEventListener("input", () => setDirty(true));
+$("#online-map").addEventListener("click", () => {
+  if (state.map && !state.tiles) {
+    $("#online-map").disabled = true;
+    const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 17,
+      referrerPolicy: "strict-origin-when-cross-origin",
+      attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>',
+    });
+    state.tiles = tiles;
+    tiles.once("tileerror", () => {
+      tiles.remove();
+      $("#map").classList.add("route-only");
+    });
+    tiles.addTo(state.map);
+  }
+});
+
+form.addEventListener("input", (event) => {
+  setDirty(true);
+  const field = event.target.name === "season" ? "recommended_seasons" : event.target.name;
+  if (state.detail?.fields.includes(field)) renderField(field);
+});
 form.addEventListener("change", () => setDirty(true));
 form.elements.namedItem("physical_difficulty").addEventListener("change", applyDifficultyColors);
 form.elements.namedItem("technical_difficulty").addEventListener("change", applyDifficultyColors);
@@ -371,21 +564,50 @@ $("#add-source").addEventListener("click", () => { addSourceRow(); setDirty(true
 $("#save").addEventListener("click", () => saveTrail());
 $("#approve").addEventListener("click", approveTrail);
 $("#archive").addEventListener("click", toggleArchive);
-$("#open-public").addEventListener("click", () => state.currentSlug && window.open(`http://localhost:3000/trails/${state.currentSlug}/`, "_blank"));
-$("#open-add").addEventListener("click", () => $("#add-dialog").showModal());
+$("#open-public").addEventListener("click", async () => {
+  if (!state.currentSlug) return;
+  try {
+    const response = await deskFetch(`/routes/${encodeURIComponent(state.currentSlug)}.gpx`);
+    if (!response.ok) throw new Error("Cannot open GPX.");
+    const url = URL.createObjectURL(await response.blob());
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) { toast(error.message, true); }
+});
+$("#open-add").addEventListener("click", () => { if (confirmLeave()) $("#add-dialog").showModal(); });
 $("#cancel-add").addEventListener("click", () => $("#add-dialog").close());
 $("#add-form").addEventListener("submit", importTrail);
 document.addEventListener("keydown", (event) => {
+  if (document.body.inert || document.body.classList.contains("locked")) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); saveTrail(); }
 });
 window.addEventListener("beforeunload", (event) => { if (state.dirty) { event.preventDefault(); event.returnValue = ""; } });
 
-(async function init() {
+$("#sign-in").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button");
+  button.disabled = true;
+  $("#login-error").textContent = "";
   try {
+    if ($("#password").value) authorization = "Basic " + btoa("admin:" + $("#password").value.trim());
+    $("#password").value = "";
     await refreshTrails();
+    if (state.trails.some(trail => trail.pilot)) {
+      $("#status-filter").value = "pilot";
+      applyFilters();
+    }
+    sessionStorage.setItem("desk", authorization);
+    document.body.classList.remove("locked");
     const first = state.visible[0] || state.trails[0];
     if (first) await selectTrail(first.slug, true);
   } catch (error) {
-    toast(error.message, true);
+    $("#login-error").textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
-})();
+});
+
+if (sessionStorage.getItem("desk")) {
+  authorization = sessionStorage.getItem("desk");
+  $("#sign-in").dispatchEvent(new Event("submit", { cancelable: true }));
+}

@@ -133,15 +133,52 @@ Double-click `Start Trail Review.cmd`, or run:
 .\.python\python.exe scripts\review_gui.py
 ```
 
-The private review desk opens at `http://127.0.0.1:8765/`. It provides a
-searchable queue, previous/next navigation, the real GPX map, editable fields,
-source management, an approval checklist, and Save/Approve controls. It binds
-only to your computer, writes directly to the matching `metadata.json`, and
-rebuilds the catalog after every save. Stop it with Ctrl+C in its terminal.
+The private review desk opens at `http://127.0.0.1:8765/`. Enter the temporary
+password shown in its terminal and stop it with Ctrl+C. Only the local route
+appears by default. Loading map tiles sends the viewed area to OpenStreetMap
+until you change trails. Use **Add a new trail** to import and **Archive locally**
+to hide an entry without deleting its GPX. Use the Archived filter to restore it.
 
-Use **Add a new trail** to upload a GPX and create a fresh review draft. Use
-**Remove from catalog** to archive an unwanted trail without deleting its GPX;
-the Archived filter lets you find and restore it later.
+#### Field review for the [offline pilot](docs/TRAIL_PILOT.md)
+
+In the feature worktree, with `LIBRARY` pointing to the checkout containing
+the private library, run the following. Omit `--data` to use this checkout.
+
+```sh
+PYTHONPATH="$LIBRARY/.python/geo" python3 scripts/review_gui.py --data "$LIBRARY/data"
+```
+
+The pilot filter selects the local sample. Review notes, source references,
+dates, licence gaps and uncertainty before copying an estimate. Regeneration
+needs the local geographic cache and Shapely 2. It refreshes one suggestion
+and keeps saved values and field decisions. Refresh the pilot manifest before
+considering batch acceptance after any regeneration.
+
+1. Edit or copy a value and save. Only changed fields go to the selected
+   library's metadata. The desk reads these files directly. Saves and imports
+   no longer copy the whole library into public assets or rebuild the catalog.
+   Use the separate snapshot and preview workflow for approved content.
+2. Use **Verify saved field** with an observation or source. Missing fields
+   cannot be verified. Treat all remaining values as unverified estimates.
+   Check SAC against snow-free terrain and record winter hazards separately.
+3. The private field-review.json beside metadata records the value, date,
+   supporting evidence and uncertainty. Editing that value invalidates its
+   approval. Changed route files invalidate prior field decisions. Reload
+   after edits from another window. Use **Undo verification** to retract.
+4. Confirm [rights and attribution](docs/TRAIL_SOURCES.md) separately. No
+   field action grants publication rights, approves a trail or runs a batch.
+   Whole-trail approval still requires an explicit local confirmation. This
+   sets the existing snapshot eligibility status `published` without sending
+   anything online. Editing an approved record returns it to review.
+
+The desk saves the original draft privately on the first rename. Snapshot
+staging rejects known original names from that file or the importer's
+suggested name when found in the staged slug, public fields, links, GeoJSON
+or GPX. This conservative check can reject shared words in legitimate names.
+Review GPX metadata, track titles, descriptions, slugs, attribution and links
+manually for aliases, translations and older records without original names.
+Leave a flagged draft out of the snapshot until reviewed public-safe assets
+and credits are available. Keep the private originals intact.
 
 ### Terminal reviewer
 

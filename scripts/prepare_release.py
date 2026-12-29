@@ -7,10 +7,14 @@ import json
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from unicodedata import normalize
+from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit, urlunsplit
+from xml.etree import ElementTree
+
+from import_trails import slugify
 
 from release import REQUIRED_FILES, ROOT, SLUG, check_snapshot, make_manifest, read_json
-from review_gui import missing_fields
+from review_gui import missing_fields, slugify as desk_slug
 
 PUBLIC_GENERATED_FIELDS = (
     "point_count", "track_count", "segment_count", "distance_km", "ascent_m",
@@ -49,6 +53,45 @@ def public_sources(sources: list[dict]) -> list[dict]:
         if source.get("label") and source.get("url")
         and not str(source["label"]).strip().lower().startswith(AUTO_SOURCE_PREFIXES)
     ]
+
+
+def check_private_name(folder: Path, destination: Path, metadata: dict, generated: dict) -> None:
+    """Check staged, decoded assets without rewriting any source or attribution."""
+    original = folder / "original-draft.json"
+    if original.is_symlink():
+        raise ValueError("Unsafe original draft")
+    names = [generated.get("suggested_name")]
+    if original.exists():
+        names.append(read_json(original)["name"])
+    names = [name.strip() for name in names if name and name.strip() != metadata["name"].strip()]
+    if not names:
+        return
+
+    # Include comments and escaped GPX text, percent-encoded links and JSON escapes.
+    gpx = (destination / "route.gpx").read_text(encoding="utf-8-sig")
+    xml = ElementTree.fromstring(gpx)
+    contents = [destination.name, gpx, *xml.itertext()]
+    contents.extend(value for node in xml.iter() for value in node.attrib.values())
+
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            yield from value
+            for child in value.values():
+                yield from strings(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from strings(child)
+
+    for filename in ("route.geojson", "metadata.json", "generated.json"):
+        contents.extend(strings(read_json(destination / filename)))
+    text = "\n".join(contents)
+    decoded = normalize("NFKC", text + "\n" + unquote_plus(text)).casefold()
+    for name in names:
+        aliases = {normalize("NFKC", name).casefold(), slugify(name), desk_slug(name)}
+        if any(alias and alias in decoded for alias in aliases):
+            raise ValueError("Private original name remains in release assets. Review slug, sources and tracks.")
 
 
 def snapshot(trails: Path, release: Path, version: str, replace: bool = False) -> dict:
@@ -101,6 +144,7 @@ def snapshot(trails: Path, release: Path, version: str, replace: bool = False) -
                     json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             for name in ("route.gpx", "route.geojson"):
                 shutil.copy2(folder / name, destination / name)
+            check_private_name(folder, destination, metadata, generated)
 
         manifest = make_manifest(staging, version)
         staged_manifest = Path(work) / "manifest.json"

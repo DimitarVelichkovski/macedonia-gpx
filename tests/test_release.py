@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import import_links
 from prepare_release import snapshot
+from review_gui import slugify as desk_slug
 from release import check_snapshot, make_manifest, package, read_json, validate_route
 
 
@@ -95,6 +96,46 @@ class ReleaseTests(unittest.TestCase):
         gpx.write_bytes(gpx.read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "manifest"):
             check_snapshot(self.public, "1.2.3")
+
+    def test_private_names_block_snapshot_and_leave_existing_public_files_intact(self):
+        original = self.publish_example()
+        for target in ("slug", "source", "url", "geojson", "gpx"):
+            with self.subTest(target=target):
+                folder = self.local(1, name="Approved public title")
+                name = "Confidential & Old"
+                if target == "slug":
+                    name = folder.name.replace("-", " ")
+                if target in {"source", "url"}:
+                    meta = read_json(folder / "metadata.json")
+                    meta["sources"] = [{"label": name if target == "source" else "Reference",
+                                        "url": "https://example.org/Confidential+%26+Old" if target == "url"
+                                        else "https://example.org/"}]
+                    write(folder / "metadata.json", meta)
+                if target == "geojson":
+                    geo = read_json(folder / "route.geojson")
+                    geo["properties"]["name"] = name
+                    write(folder / "route.geojson", geo)
+                if target == "gpx":
+                    path = folder / "route.gpx"
+                    content = path.read_text(encoding="utf-8-sig")
+                    path.write_text(content.replace("</gpx>", "<name>Confidential &amp; Old</name></gpx>"))
+                write(folder / "original-draft.json", {"name": name})
+                with self.assertRaisesRegex(ValueError, "Private original name"):
+                    self.publish_locally()
+                self.assertEqual(check_snapshot(self.public, "1.2.3"), original)
+                shutil.rmtree(folder)
+
+    def test_imported_cyrillic_name_blocks_derived_private_slug(self):
+        original = "Приватна патека"
+        slug = desk_slug(original)
+        folder = self.local(name="Approved public title", slug=slug)
+        generated = read_json(folder / "generated.json")
+        generated["suggested_name"] = original
+        write(folder / "generated.json", generated)
+        folder.rename(self.review / slug)
+        with self.assertRaisesRegex(ValueError, "Private original name"):
+            self.publish_locally()
+        self.assertFalse(self.dest.exists())
 
     def test_mismatched_coordinates_leave_previous_release_intact(self):
         original = self.publish_example()

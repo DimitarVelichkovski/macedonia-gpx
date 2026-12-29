@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import secrets
+from functools import wraps
 import hashlib
 import json
 import mimetypes
@@ -16,16 +19,40 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from field_review import FIELDS, digest, review_field, reviews, route_digest, save_reviews
+from trail_pilot import STORE, load_result, regenerate
 
 ROOT = Path(__file__).resolve().parents[1]
 TRAILS = ROOT / "data" / "trails"
 UI = ROOT / "review"
-BUILD_LOCK = threading.Lock()
+WRITE_LOCK = threading.Lock()
+
+
+def authenticated(handler):
+    @wraps(handler)
+    def checked(self):
+        host = f"127.0.0.1:{self.server.server_port}"
+        if self.headers.get("Host") != host:
+            return self.send_error(403)
+        if self.command != "GET" and self.headers.get("Origin") != "http://" + host:
+            return self.send_error(403)
+        if self.command == "GET" and urlparse(self.path).path in {
+            "/", "/index.html", "/review.css", "/review.js", "/vendor/leaflet.css", "/vendor/leaflet.js"
+        }:
+            return handler(self)
+        auth = self.headers.get("Authorization", "").encode("latin1")
+        if not secrets.compare_digest(auth, self.server.authorization):
+            return self.send_json({"error": "Sign in with the current terminal password."}, 401)
+        if self.command == "GET":
+            return handler(self)
+        with WRITE_LOCK:
+            return handler(self)
+    return checked
+
+
 EDITABLE_FIELDS = {
-    "name", "region", "mountain", "description", "physical_difficulty",
-    "technical_difficulty", "water", "access", "parking", "markings",
-    "hazards", "recommended_seasons", "review_notes", "sources",
-    "rights_confirmed",
+    *FIELDS, "review_notes", "sources", "rights_confirmed", "attribution",
+    "permission_evidence", "source_date", "source_url", "license",
 }
 AUTO_SOURCE_PREFIXES = (
     "openstreetmap route start", "opentopomap route start",
@@ -38,7 +65,12 @@ def trail_folder(slug: str) -> Path | None:
     if not slug or any(character not in "abcdefghijklmnopqrstuvwxyz0123456789-" for character in slug):
         return None
     folder = TRAILS / slug
-    return folder if (folder / "metadata.json").exists() and (folder / "generated.json").exists() else None
+    if folder.resolve() != folder or any((folder / name).is_symlink() for name in (
+        "metadata.json", "generated.json", "route.gpx", "route.geojson", "field-review.json",
+        "metadata.json.tmp", "field-review.tmp", "research-evidence.json", "original-draft.json",
+    )):
+        return None
+    return folder if (folder / "metadata.json").is_file() and (folder / "generated.json").is_file() else None
 
 
 def slugify(value: str) -> str:
@@ -51,6 +83,8 @@ def load_trail(slug: str) -> tuple[Path, dict, dict]:
     if folder is None:
         raise KeyError(slug)
     metadata = json.loads((folder / "metadata.json").read_text(encoding="utf-8-sig"))
+    if metadata.get("slug") != slug:
+        raise KeyError(slug)
     generated = json.loads((folder / "generated.json").read_text(encoding="utf-8-sig"))
     return folder, metadata, generated
 
@@ -73,16 +107,22 @@ def missing_fields(metadata: dict) -> list[str]:
         missing.append("physical difficulty")
     if metadata.get("technical_difficulty") in {None, "", "unknown"}:
         missing.append("technical difficulty")
-    if not metadata.get("rights_confirmed"):
+    if metadata.get("rights_confirmed") is not True:
         missing.append("publication rights")
     return missing
 
 
 def trail_payload(slug: str) -> dict:
-    _, metadata, generated = load_trail(slug)
+    folder, metadata, generated = load_trail(slug)
+    pilot = load_result(slug, TRAILS.parent) or {}
+    records = reviews(folder, metadata)
     public_metadata = dict(metadata)
     public_metadata["sources"] = visible_sources(metadata.get("sources") or [])
     return {
+        "revision": digest([metadata, records, pilot, route_digest(folder)]),
+        "pilot": pilot,
+        "fields": FIELDS,
+        "verified": records,
         "metadata": public_metadata,
         "generated": generated,
         "missing": missing_fields(metadata),
@@ -91,12 +131,19 @@ def trail_payload(slug: str) -> dict:
 
 def list_payload() -> list[dict]:
     trails = []
+    manifest = STORE / "_pilot.json"
+    pilot = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    sample = pilot.get("sample", {}) if pilot.get("root") == str(TRAILS.parent) else {}
     for folder in TRAILS.iterdir():
-        if not folder.is_dir() or not (folder / "metadata.json").exists() or not (folder / "generated.json").exists():
+        if not trail_folder(folder.name):
             continue
-        _, metadata, generated = load_trail(folder.name)
+        try:
+            _, metadata, generated = load_trail(folder.name)
+        except KeyError:
+            continue
         trails.append({
             "slug": metadata["slug"],
+            "pilot": folder.name in sample,
             "name": metadata.get("name", metadata["slug"]),
             "status": metadata.get("status", "needs_review"),
             "region": metadata.get("region", ""),
@@ -108,30 +155,30 @@ def list_payload() -> list[dict]:
     return sorted(trails, key=lambda trail: (order.get(trail["status"], 1), trail["name"].casefold()))
 
 
-def rebuild_catalog() -> None:
-    with BUILD_LOCK:
-        subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "build_catalog.py")],
-            cwd=ROOT,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-
-
 def save_metadata(folder: Path, metadata: dict) -> None:
-    (folder / "metadata.json").write_text(
+    if (folder / "field-review.json").exists():
+        save_reviews(folder, reviews(folder, metadata))
+    pending = folder / "metadata.json.tmp"
+    pending.write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    rebuild_catalog()
+    pending.replace(folder / "metadata.json")
 
 
 class ReviewHandler(BaseHTTPRequestHandler):
     server_version = "MacedoniaTrailReview/1.0"
 
+    def end_headers(self):
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        super().end_headers()
+
     def log_message(self, format: str, *args: object) -> None:
-        print(f"[review] {self.address_string()} - {format % args}")
+        # Request paths can contain unpublished names.
+        pass
 
     def send_json(self, payload: object, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -156,8 +203,14 @@ class ReviewHandler(BaseHTTPRequestHandler):
 
     def read_json(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
-        return json.loads(self.rfile.read(length).decode("utf-8"))
+        if not 0 < length <= 2 * 1024 * 1024:
+            raise ValueError("Expected a nonempty request up to 2 MiB.")
+        data = json.loads(self.rfile.read(length).decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Expected a JSON object.")
+        return data
 
+    @authenticated
     def do_GET(self) -> None:
         path = unquote(urlparse(self.path).path)
         if path in {"/", "/index.html"}:
@@ -178,6 +231,13 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 self.send_json(trail_payload(slug))
             except KeyError:
                 self.send_json({"error": "Trail not found"}, 404)
+        elif path.startswith("/routes/") and path.endswith(".gpx"):
+            slug = path.removeprefix("/routes/").removesuffix(".gpx")
+            folder = trail_folder(slug)
+            if folder is None:
+                self.send_error(404)
+            else:
+                self.send_path(folder / "route.gpx", "text/plain; charset=utf-8")
         elif path.startswith("/routes/") and path.endswith(".geojson"):
             slug = path.removeprefix("/routes/").removesuffix(".geojson")
             folder = trail_folder(slug)
@@ -188,6 +248,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    @authenticated
     def do_PUT(self) -> None:
         path = unquote(urlparse(self.path).path)
         if not path.startswith("/api/trails/"):
@@ -197,19 +258,47 @@ class ReviewHandler(BaseHTTPRequestHandler):
         try:
             folder, metadata, _ = load_trail(slug)
             values = self.read_json()
-            for field in EDITABLE_FIELDS:
-                if field in values:
-                    metadata[field] = values[field]
-            metadata["sources"] = visible_sources(metadata.get("sources") or [])
+            if values.get("revision") != trail_payload(slug)["revision"]:
+                return self.send_json({"error": "Trail changed. Reload before saving."}, 409)
+            if metadata["status"] == "archived":
+                return self.send_json({"error": "Restore this trail before editing."}, 409)
+            for field in EDITABLE_FIELDS.intersection(values):
+                value = values[field]
+                if field in {"hazards", "recommended_seasons"}:
+                    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                        raise ValueError("Invalid list field.")
+                elif field == "sources":
+                    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+                        raise ValueError("Invalid sources.")
+                elif field != "rights_confirmed" and not isinstance(value, str):
+                    raise ValueError("Expected text.")
+            if "rights_confirmed" in values and not isinstance(values["rights_confirmed"], bool):
+                raise ValueError("Invalid rights confirmation.")
+            # Keep discovery links and original citations hidden by the public source editor.
+            originals = metadata.get("sources") or []
+            if "sources" in values:
+                visible = visible_sources(values["sources"])
+                values["sources"] = [src for src in originals if not visible_sources([src])] + visible
+            changes = {field: values[field] for field in EDITABLE_FIELDS.intersection(values)
+                       if metadata.get(field) != values[field]}
+            if not changes:
+                return self.send_json({"ok": True, **trail_payload(slug)})
+            if "name" in changes and not (folder / "original-draft.json").exists():
+                # The pilot already reads this private sidecar. Preserve first source attribution.
+                with (folder / "original-draft.json").open("x", encoding="utf-8") as backup:
+                    json.dump(metadata, backup, ensure_ascii=False, indent=2)
+            metadata.update(changes)
+            if metadata.get("status") in {"verified", "published"}:
+                metadata["status"] = "needs_review"
+                metadata["verified_on"] = None
             save_metadata(folder, metadata)
             self.send_json({"ok": True, **trail_payload(slug)})
         except KeyError:
             self.send_json({"error": "Trail not found"}, 404)
-        except (ValueError, json.JSONDecodeError) as error:
+        except ValueError as error:
             self.send_json({"error": str(error)}, 400)
-        except subprocess.CalledProcessError as error:
-            self.send_json({"error": error.stderr or "Catalog rebuild failed"}, 500)
 
+    @authenticated
     def do_POST(self) -> None:
         path = unquote(urlparse(self.path).path)
         if path == "/api/trails/import":
@@ -219,13 +308,32 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         action = path.rsplit("/", 1)[-1]
-        if action not in {"approve", "archive", "restore"}:
+        if action not in {"approve", "archive", "restore", "verify", "unverify", "regenerate"}:
             self.send_error(404)
             return
         slug = path.removeprefix("/api/trails/").removesuffix(f"/{action}")
         try:
             folder, metadata, _ = load_trail(slug)
+            data = self.read_json()
+            detail = trail_payload(slug)
+            if data.get("revision") != detail["revision"]:
+                return self.send_json({"error": "Trail changed. Reload before continuing."}, 409)
+            field = data.get("field")
+            if action in {"verify", "unverify"}:
+                review_field(folder, metadata, detail["pilot"], action, field, data.get("evidence"))
+                return self.send_json(trail_payload(slug))
+            if action == "regenerate":
+                if field not in FIELDS or not detail["pilot"] or metadata["status"] != "needs_review":
+                    raise ValueError("Regeneration requires a selected pilot draft.")
+                try:
+                    regenerate(slug, field, TRAILS.parent)
+                except (ImportError, OSError, RuntimeError, ValueError, KeyError):
+                    return self.send_json({"error": "Check pilot selection, cached geography and Shapely 2."}, 422)
+                return self.send_json(trail_payload(slug))
             if action == "approve":
+                if metadata["status"] != "needs_review":
+                    self.send_json({"error": "Trail changed. Reload before approving."}, 409)
+                    return
                 missing = missing_fields(metadata)
                 if missing:
                     self.send_json({"error": "Complete the approval checklist first.", "missing": missing}, 422)
@@ -242,8 +350,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, **trail_payload(slug)})
         except KeyError:
             self.send_json({"error": "Trail not found"}, 404)
-        except subprocess.CalledProcessError as error:
-            self.send_json({"error": error.stderr or "Catalog rebuild failed"}, 500)
+        except ValueError as error:
+            self.send_json({"error": str(error)}, 422)
 
     def import_trail(self) -> None:
         name = unquote(self.headers.get("X-Trail-Name", "")).strip()
@@ -263,7 +371,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.send_json({"error": f"A trail named '{name}' already exists. Choose a more specific name."}, 409)
             return
 
-        incoming = ROOT / "data" / "incoming"
+        incoming = TRAILS.parent / "incoming"
         incoming.mkdir(parents=True, exist_ok=True)
         safe_stem = slugify(Path(original_name).stem) or slug
         incoming_path = incoming / f"{safe_stem}.gpx"
@@ -274,13 +382,13 @@ class ReviewHandler(BaseHTTPRequestHandler):
         incoming_path.write_bytes(self.rfile.read(length))
         try:
             subprocess.run(
-                [sys.executable, str(ROOT / "scripts" / "import_gpx.py"), str(incoming_path), "--name", name],
+                [sys.executable, str(ROOT / "scripts" / "import_gpx.py"), str(incoming_path), "--name", name,
+                 "--output", str(TRAILS)],
                 cwd=ROOT,
                 check=True,
                 capture_output=True,
                 text=True,
             )
-            rebuild_catalog()
             self.send_json({"ok": True, "slug": slug, "trail": trail_payload(slug), "trails": list_payload()}, 201)
         except subprocess.CalledProcessError as error:
             incoming_path.unlink(missing_ok=True)
@@ -288,13 +396,24 @@ class ReviewHandler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
+    global TRAILS
     parser = argparse.ArgumentParser(description="Start the local trail review GUI.")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--data", type=Path, help="Private data directory shared with the offline pilot")
     args = parser.parse_args()
+    if args.data:
+        data = args.data.resolve()
+        if data.name != "data" or not (data / "trails").is_dir() or (data / "trails").is_symlink():
+            parser.error("Choose an existing private data directory containing trails.")
+        TRAILS = data / "trails"
+    TRAILS.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer((args.host, args.port), ReviewHandler)
-    url = f"http://{args.host}:{args.port}/"
+    password = secrets.token_urlsafe(24)
+    server.authorization = b"Basic " + base64.b64encode(f"admin:{password}".encode())
+    print(f"Username: admin   Temporary password: {password}", flush=True)
+    url = f"http://{args.host}:{server.server_port}/"
     print(f"Macedonia Trails review desk: {url}")
     print("Press Ctrl+C to stop it.")
     if not args.no_browser:
