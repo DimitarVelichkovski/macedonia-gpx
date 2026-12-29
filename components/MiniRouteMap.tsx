@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
+import type { GeoJsonObject } from "geojson";
 
 export default function MiniRouteMap({ slug, name }: { slug: string; name: string }) {
   const element = useRef<HTMLDivElement>(null);
@@ -33,7 +34,7 @@ export default function MiniRouteMap({ slug, name }: { slug: string; name: strin
       const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
       const response = await fetch(`${base}/trails/${slug}.geojson`, { signal: controller.signal });
       if (!response.ok || !alive) return;
-      const data = await response.json();
+      const data = await response.json() as GeoJsonObject;
       const route = L.geoJSON(data, {
         style: { color: "#dfff51", weight: 4, opacity: 1 },
       }).addTo(map);

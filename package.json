@@ -11,7 +11,8 @@
     "start": "next start",
     "test": "npm run release",
     "test:trails": "python3 -m unittest discover -s tests -v",
-    "release": "npm run test:trails && npm run lint && python3 scripts/release.py",
+    "test:admin": "node --experimental-strip-types --test tests/admin_security.test.ts",
+    "release": "npm run test:trails && npm run test:admin && npm run lint && python3 scripts/release.py",
     "lint": "eslint . --ignore-pattern .next"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
     "react-dom": "19.2.6"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
     "@tailwindcss/postcss": "4.2.1",
     "@types/leaflet": "^1.9.21",
     "@types/node": "22.19.19",

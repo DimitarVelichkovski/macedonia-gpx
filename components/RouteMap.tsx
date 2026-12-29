@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
+import type { Feature, Geometry } from "geojson";
 
 const colors = ["#dfff51", "#73d99f", "#ff9b73", "#70c9d4", "#dec477"];
 type OverviewRoute = { name: string; lines: [number, number][][] };
@@ -34,9 +35,6 @@ export default function RouteMap({ slug, overviewCount, className = "" }: Props)
       const file = slug ? `${slug}.geojson` : "overview.json";
       const response = await fetch(`${base}/trails/${file}`, { signal });
       if (!response.ok) throw new Error("Map unavailable");
-      const data = await response.json();
-      if (signal.aborted) return;
-
       const style = (index: number) => ({ color: colors[index % colors.length], weight: 4, opacity: .95 });
       function addRoute(layer: import("leaflet").Layer, name: string) {
         const title = document.createElement("span");
@@ -44,8 +42,12 @@ export default function RouteMap({ slug, overviewCount, className = "" }: Props)
         layer.bindTooltip(title, { sticky: true }).addTo(group);
       }
       if (slug) {
+        const data = await response.json() as Feature<Geometry, { name: string }>;
+        if (signal.aborted) return;
         addRoute(L.geoJSON(data, { style: style(0) }), data.properties.name);
       } else {
+        const data = await response.json() as OverviewRoute[];
+        if (signal.aborted) return;
         data.forEach(({ lines, name }: OverviewRoute, index: number) => {
           addRoute(L.polyline(lines, style(index)), name);
         });
