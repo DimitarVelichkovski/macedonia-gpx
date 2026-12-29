@@ -36,9 +36,9 @@ file to `dist/`. Preview rebuilds and serves the public catalog at
 The in-progress dashboard is at
 <https://feat-70-cloud-admin.macedonia-gpx.pages.dev/admin/> and is gated by
 Cloudflare Access. The owner login requires a preview-only `ADMIN_PASSWORD`
-secret with 32-256 characters. Set it in the Pages project settings; never put
-the secret in Git or chat. The secret is not configured yet, so login and
-online editing are not ready to test.
+secret with 8-256 characters. Set it under the Pages project's Preview runtime
+variables and secrets; never put the secret in Git or chat. Secret changes apply
+on the next deployment.
 
 The dashboard supports private editing and review. Approval does not publish a
 trail, and a public publishing action is not implemented. No trails have been

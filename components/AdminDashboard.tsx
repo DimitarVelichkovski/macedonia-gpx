@@ -485,7 +485,7 @@ export default function AdminDashboard() {
       <section className={styles.login}>
         <p className={styles.eyebrow}>MACEDONIA TRAILS · PRIVATE</p>
         <h1>Trail administration</h1>
-        <p>Enter the 32+ character preview password configured by the owner.</p>
+        <p>Enter the preview password configured by the owner.</p>
         {notice && <p className={`${styles.notice} ${isError ? styles.noticeError : ""}`} role="alert">{notice}</p>}
         <form className={styles.form} onSubmit={(event) => void login(event)}>
           <label className={styles.field}>

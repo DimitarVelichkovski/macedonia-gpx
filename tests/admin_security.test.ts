@@ -325,12 +325,18 @@ test("admin password login requires same-origin requests and configured credenti
     body: JSON.stringify({ password: "example-password" }),
   }), {} as Env);
   assert.equal(missingConfig.status, 503);
-  const weakConfig = await handleAdminApi(new Request("https://trails.example/api/auth/login", {
+  const shortConfig = await handleAdminApi(new Request("https://trails.example/api/auth/login", {
     method: "POST",
     headers: sameOrigin,
-    body: JSON.stringify({ password: "example-password" }),
+    body: JSON.stringify({ password: "wrong-password" }),
   }), { ADMIN_PASSWORD: "example-password" } as Env);
-  assert.equal(weakConfig.status, 503);
+  assert.equal(shortConfig.status, 401);
+  const tooShortConfig = await handleAdminApi(new Request("https://trails.example/api/auth/login", {
+    method: "POST",
+    headers: sameOrigin,
+    body: JSON.stringify({ password: "short" }),
+  }), { ADMIN_PASSWORD: "short" } as Env);
+  assert.equal(tooShortConfig.status, 503);
 });
 
 test("incorrect admin password is rejected without creating a session", async () => {

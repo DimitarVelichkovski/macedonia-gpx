@@ -50,8 +50,11 @@ async function passwordLogin(request: Request, env: Env): Promise<Response> {
   if (!body || typeof body.password !== "string" || body.password.length > 256) {
     return jsonResponse({ error: "Enter the admin password." }, 400);
   }
-  if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 32 || env.ADMIN_PASSWORD.length > 256) {
-    return jsonResponse({ error: "A 32–256 character admin password is not configured." }, 503);
+  if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length > 256) {
+    return jsonResponse({ error: "The preview admin password is not configured." }, 503);
+  }
+  if (env.ADMIN_PASSWORD.length < 8) {
+    return jsonResponse({ error: "The preview admin password must be at least 8 characters." }, 503);
   }
   if (!safeEqual(body.password, env.ADMIN_PASSWORD)) {
     return jsonResponse({ error: "Admin password is incorrect." }, 401);
