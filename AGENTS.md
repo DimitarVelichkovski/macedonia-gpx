@@ -1,6 +1,8 @@
 # Macedonia GPX engineering
 Start every task with .agents/engineering-coordinator.md and CONTRIBUTING.md. Explicitly open each applicable role file under .agents/ before its phase. These instructions apply to humans supervising agents as well.
 
+Read [docs/ENGINEERING_KNOWLEDGE.md](docs/ENGINEERING_KNOWLEDGE.md) as the compact knowledge index. Open only linked sources, role files and already-available skills that apply; do not install skill packs or reread unchanged files. Search for existing implementations before adding logic. Update canonical docs only when work establishes validated, reusable knowledge.
+
 | When | File |
 |---|---|
 | Refinement or product tradeoffs | product-owner.md |
