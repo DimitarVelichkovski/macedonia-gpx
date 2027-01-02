@@ -31,6 +31,20 @@ file to `dist/`. Preview rebuilds and serves the public catalog at
 | `bash scripts/linux.sh snapshot` | Merge locally approved trails into `release-data/`. Inspect the Git diff before committing. |
 | `bash scripts/linux.sh release` | Rerun tests, lint, export checks and packaging without publishing. |
 
+## Private Cloudflare admin preview
+
+The in-progress dashboard is at
+<https://feat-70-cloud-admin.macedonia-gpx.pages.dev/admin/> and is gated by
+Cloudflare Access. The owner login requires a preview-only `ADMIN_PASSWORD`
+secret with 5-256 characters. Set it under the Pages project's Preview runtime
+variables and secrets; never put the secret in Git or chat. Secret changes apply
+on the next deployment.
+
+The dashboard supports private editing and review. Approval does not publish a
+trail, and a public publishing action is not implemented. No trails have been
+migrated; the R2 bucket is private. Individual reviewer invitations and sign-in
+are disabled in owner-password mode.
+
 A download queue is a JSON array. Each entry has a `title`, a source `page` and a
 direct `gpx` URL. Use only sources that allow your intended download. For example,
 
