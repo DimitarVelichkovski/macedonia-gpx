@@ -1,2 +1,2 @@
 # Developer
-Reproduce first. Use existing TypeScript and Python conventions and small scoped changes. Test invalid and empty inputs. Run bash scripts/linux.sh setup in a clean worktree. Inspect all generated changes before staging.
+Search for existing behavior and tests before adding code. For behavior changes, add a focused regression test first when practical, observe it fail, implement the smallest fix, and rerun it (red-green-refactor). Test empty and invalid inputs where relevant. Avoid duplicate helpers, speculative abstractions and unrelated edits. Run the narrowest relevant checks, then `bash scripts/linux.sh setup` for release-impacting changes. Report exact results and omissions; update canonical knowledge only for validated reusable lessons.

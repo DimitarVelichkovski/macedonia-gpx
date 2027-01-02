@@ -17,6 +17,21 @@ journalctl --user -u mk-gpx-queue.service -n 20
 
 The access check verifies board visibility and repository push permission. Actual writes require a live task. The default dry run lists the next eligible number and performs no model calls or remote writes. The service checks again two minutes after each exit while the laptop is awake, online and the user manager is running. No idle model calls. Active work consumes Codex allowance.
 
+## Knowledge and quality
+
+Each job reads `docs/ENGINEERING_KNOWLEDGE.md` first and follows only linked
+docs and role files relevant to its issue. Search existing code and tests before
+adding an implementation. For behavior changes, add a focused failing regression
+test first when practical, then fix and verify; avoid unnecessary abstractions,
+duplicate helpers and unrelated edits. Report exact commands/results and
+omissions. Update canonical knowledge only for a validated reusable decision or
+lesson; never turn a session transcript into project docs.
+
+The worker's own review is not independent. Its draft PR requires a separate
+human review, applicable checks and maintainer acceptance. The queue does not
+perform QA acceptance, merge, or deploy. `.agents/`, the queue, and installer
+remain outside the source allowlist and require manual review when changed.
+
 ## Approval and progression
 
 1. Owner writes the issue and consolidates relevant decisions from comments into its body. Pick exactly one priority:p0, priority:p1 or priority:p2. Remove needs-refinement and blocked. Epics cannot run.

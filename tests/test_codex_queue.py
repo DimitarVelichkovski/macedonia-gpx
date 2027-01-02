@@ -112,6 +112,26 @@ class QueueTests(unittest.TestCase):
             self.submit.assert_not_called()
             self.assertFalse((q.ROOT / "1").exists())
 
+    def test_worker_prompt_uses_knowledge_index_and_quality_gates(self):
+        prompt = " ".join(q.task_prompt(72, {"title": "Quality", "body": "Acceptance"}).split())
+        for expected in [
+                "docs/ENGINEERING_KNOWLEDGE.md",
+                "Search for existing code and tests",
+                "failing regression test first",
+                "smallest fix",
+                "unnecessary abstractions",
+                "privacy/security",
+                "canonical project knowledge",
+                "Do not reread unchanged files",
+                "Use only already available, task-relevant skills",
+                "Do not invoke subagents or other model calls",
+                "not independent",
+                "Acceptance"]:
+            self.assertIn(expected, prompt)
+        knowledge = Path(q.__file__).resolve().parents[1] / "docs/ENGINEERING_KNOWLEDGE.md"
+        self.assertTrue(knowledge.is_file())
+        self.assertLessEqual(len(knowledge.read_text().splitlines()), 60)
+
 
 class HandoffTests(unittest.TestCase):
     def setUp(self):
@@ -173,6 +193,8 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(calls[2].args[1]["ref"], "refs/heads/agent/99")
         self.assertTrue(calls[3].args[1]["draft"])
         self.assertEqual(calls[3].args[1]["base"], "main")
+        self.assertIn("self-review is not independent", calls[3].args[1]["body"])
+        self.assertIn("human review", calls[3].args[1]["body"])
         self.assertEqual((self.job / "pr").read_text(), "100")
         board.assert_called_with(99, "Code review")
         self.assertEqual(calls[4].kwargs["method"], "DELETE")
